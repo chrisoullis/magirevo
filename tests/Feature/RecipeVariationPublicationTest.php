@@ -21,6 +21,7 @@ use App\Services\Recipes\RecipeForkService;
 use App\Services\Recipes\RecipeVariationContent;
 use App\Services\Recipes\RecipeVariationPublishingService;
 use App\Support\AppPermissions;
+use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -46,6 +47,20 @@ class RecipeVariationPublicationTest extends TestCase
         config(['recipe-variations.enabled' => true, 'recipe-variations.public_submissions_enabled' => true]);
         Storage::fake('local');
         Storage::fake('public');
+    }
+
+    public function test_analytics_records_adoption_submission_and_approval_without_private_derivative_ids(): void
+    {
+        config(['analytics.enabled' => true, 'analytics.product_enabled' => true]);
+        $this->withSession(['analytics_consent' => true])->get('/en/analytics-preferences');
+        [$owner, $recipe, $source] = $this->ready();
+        $revision = $this->submit($owner, $recipe);
+        $this->clear($revision);
+        app(RecipeRevisionService::class)->approve(User::factory()->editor()->create(), $revision, 'Confirmed a distinct new cooking method.', true);
+        foreach (['variation_created', 'variation_submitted', 'variation_published'] as $code) {
+            $this->assertDatabaseHas('analytics_daily_metrics', ['metric_code' => $code, 'subject_id' => $source->id, 'event_count' => 1]);
+        }
+        $this->assertDatabaseMissing('analytics_events', ['subject_id' => $recipe->id]);
     }
 
     private function ready(?User $owner = null): array
@@ -390,7 +405,9 @@ class RecipeVariationPublicationTest extends TestCase
         config(['recipe-variations.public_submissions_enabled' => false]);
         $this->assertFalse(Gate::forUser($owner)->allows('submitVariation', $recipe));
         config(['recipe-variations.public_submissions_enabled' => true]);
-        $recipe->forceFill(['created_at' => now()->subDay()])->save();
+        $auditSince = DB::table('recipe_revision_settings')->where('key', 'variation_edit_audit_since')->value('value');
+        $this->assertNotNull($auditSince);
+        $recipe->forceFill(['created_at' => CarbonImmutable::parse($auditSince)->subDay()])->save();
         $this->expectException(ValidationException::class);
         $this->submit($owner, $recipe);
     }

@@ -6,6 +6,7 @@ use App\Enums\RecipeRevisionStatus;
 use App\Models\Media;
 use App\Models\MediaTranslation;
 use App\Models\Recipe;
+use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,33 @@ class RecipeMediaMetadata
     private array $snapshots = [];
 
     public function __construct(private RecipeRevisionSnapshotter $snapshotter) {}
+
+    /** Render approved covers from one fresh graph/revision batch without storing visibility on models. */
+    public function coverUrlsFor(Collection $recipes): array
+    {
+        if ($recipes->isEmpty()) {
+            return [];
+        }
+        $recipes = new ModelCollection($recipes->all());
+        $recipes->loadMissing('media.translations');
+        $states = app(RecipeComponentInvalidationService::class)->publicGraphStates($recipes->modelKeys());
+        $urls = [];
+        foreach ($recipes as $recipe) {
+            $urls[$recipe->id] = asset('images/recipe-placeholder.svg');
+            $state = $states[$recipe->id];
+            if (! $state['available']) {
+                continue;
+            }
+            $snapshot = $state['revision']?->media_snapshot;
+            $snapshot = $snapshot === null ? null : collect($snapshot)->keyBy('media_id')->all();
+            $media = $recipe->media->map(fn (Media $item): Media => clone $item)
+                ->filter(fn (Media $item): bool => $snapshot === null || $this->apply($item, $snapshot));
+            $cover = $media->first(fn (Media $item): bool => $item->pivot->role === 'cover') ?? $media->first();
+            $urls[$recipe->id] = $cover?->publicUrl() ?? $urls[$recipe->id];
+        }
+
+        return $urls;
+    }
 
     /**
      * @param  Collection<int, Media>  $media

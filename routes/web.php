@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\AnalyticsExportController;
+use App\Http\Controllers\AnalyticsPreferenceController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
@@ -7,15 +9,18 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContributorRecipeStudioController;
+use App\Http\Controllers\CookingAnalyticsController;
 use App\Http\Controllers\CookingSessionController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IngredientController;
 use App\Http\Controllers\IngredientImageController;
+use App\Http\Controllers\MealPlanShareController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MyKitchenController;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\RecipeDietaryClaimReportController;
 use App\Http\Controllers\RecipeRightsEvidenceController;
+use App\Http\Controllers\RecipeShareAnalyticsController;
 use App\Http\Controllers\RecipeVariationController;
 use App\Http\Controllers\SavedRecipesController;
 use App\Http\Controllers\SaveRecipeController;
@@ -32,9 +37,16 @@ Route::get('/media/{media}', [MediaController::class, 'show'])->whereNumber('med
 Route::get('/ingredient-images/{image}/{variant}/{version}', [IngredientImageController::class, 'show'])
     ->whereNumber('image')->where('variant', 'display|thumbnail')->where('version', '[a-f0-9]{32}')->name('ingredients.image');
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('/share/week', [MealPlanShareController::class, 'show'])->middleware('throttle:60,1')->name('sharing.week.show');
+Route::get('/share/week/content', [MealPlanShareController::class, 'content'])->middleware('throttle:60,1')->name('sharing.week.content');
 Route::pattern('locale', 'en|el');
 
 Route::prefix('{locale}')->middleware(SetLocale::class)->group(function (): void {
+    Route::post('/analytics/cooking', CookingAnalyticsController::class)->middleware('throttle:30,1')->name('analytics.cooking');
+    Route::post('/analytics/actions', RecipeShareAnalyticsController::class)->middleware('throttle:60,1')->name('analytics.actions');
+    Route::get('/analytics/export', AnalyticsExportController::class)->middleware(['auth', 'verified', 'throttle:10,1'])->name('analytics.export');
+    Route::get('/analytics-preferences', [AnalyticsPreferenceController::class, 'show'])->name('analytics.preferences');
+    Route::post('/analytics-preferences', [AnalyticsPreferenceController::class, 'update'])->middleware('throttle:20,1')->name('analytics.preferences.update');
     Route::get('/', HomeController::class)->name('home.localized');
     Route::get('/ingredients', [IngredientController::class, 'index'])->name('ingredients.index');
     Route::get('/ingredients/{slug}', [IngredientController::class, 'show'])->name('ingredients.show');

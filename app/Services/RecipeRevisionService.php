@@ -496,6 +496,9 @@ class RecipeRevisionService
             $this->audit($revision, $actor->getKey(), $action, $from, RecipeRevisionStatus::Published, $note, $metadata);
 
             $recipe = Recipe::query()->findOrFail($recipeId);
+            if ($revision->publication_context !== null && ($source = Recipe::query()->find($recipe->derived_from_recipe_id)) !== null) {
+                app(AnalyticsTracker::class)->recipe('variation_published', $source);
+            }
             app(RecipeMediaStorage::class)->syncStorage($recipe);
             app(DietaryClaimService::class)->revalidate($recipe, 'A new recipe revision was published.');
 

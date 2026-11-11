@@ -139,6 +139,82 @@ const initPrint = () => {
     }
 };
 
+const analyticsId = () => globalThis.crypto?.randomUUID?.() ?? null;
+const analyticsClicks = new WeakMap();
+const analyticsAction = (root, action, method = '', interaction = null) => {
+    const token = root?.dataset.analyticsToken;
+    if (!token) return Promise.resolve();
+    if (!interaction) {
+        const key = `${action}:${method}`;
+        const previous = analyticsClicks.get(root);
+        interaction = previous?.key === key && Date.now() - previous.time < 1000 ? previous.id : analyticsId();
+        analyticsClicks.set(root, { key, time: Date.now(), id: interaction });
+    }
+    if (!interaction) return Promise.resolve();
+    const locale = document.documentElement.lang === 'el' ? 'el' : 'en';
+    return fetch(`/${locale}/analytics/actions`, {
+        method: 'POST', credentials: 'same-origin', keepalive: true,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+        body: JSON.stringify({ token, action, method, interaction }),
+    }).catch(() => {});
+};
+
+const initRecipeSharing = () => {
+    document.querySelectorAll('[data-recipe-share]').forEach((root) => {
+        if (root.dataset.ready) return;
+        root.dataset.ready = 'true';
+        const url = root.dataset.url;
+        const title = root.dataset.title;
+        const text = root.dataset.text || title;
+        const image = root.dataset.image;
+        const menu = root.querySelector('[data-share-menu]');
+        const toggle = root.querySelector('[data-share-toggle]');
+        const params = new URLSearchParams({ url, title, description: text });
+        root.querySelector('[data-share-whatsapp]')?.setAttribute('href', `https://wa.me/?text=${encodeURIComponent(`${title} ${url}`)}`);
+        root.querySelector('[data-share-facebook]')?.setAttribute('href', `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`);
+        if (image) params.set('media', image);
+        root.querySelector('[data-share-pinterest]')?.setAttribute('href', `https://pinterest.com/pin/create/button/?${params}`);
+        root.querySelector('[data-share-email]')?.setAttribute('href', `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${text}\n${url}`)}`);
+        toggle?.addEventListener('click', () => {
+            const open = menu.hidden;
+            menu.hidden = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            if (open) { menu.querySelector('button, a')?.focus(); analyticsAction(root, 'opened'); }
+        });
+        ['whatsapp', 'facebook', 'pinterest', 'email'].forEach((method) => root.querySelector(`[data-share-${method}]`)?.addEventListener('click', () => analyticsAction(root, 'intent', method)));
+        if (!navigator.share) root.querySelector('[data-share-native]')?.remove();
+        document.addEventListener('click', (event) => {
+            if (!root.contains(event.target) && menu && !menu.hidden) { menu.hidden = true; toggle?.setAttribute('aria-expanded', 'false'); }
+        });
+        menu?.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') { menu.hidden = true; toggle?.setAttribute('aria-expanded', 'false'); toggle?.focus(); }
+        });
+        root.querySelector('[data-share-native]')?.addEventListener('click', async () => {
+            if (!navigator.share) { menu.hidden = true; root.querySelector('[data-share-copy]')?.focus(); return; }
+            const interaction = analyticsId();
+            const started = analyticsAction(root, 'native_start', 'native', interaction);
+            try { await navigator.share({ title, text, url }); await started; analyticsAction(root, 'native_resolved', 'native', interaction); } catch (error) {
+                if (error.name === 'AbortError') { await started; analyticsAction(root, 'native_cancelled', 'native', interaction); }
+                else root.querySelector('[data-share-status]').textContent = error.message;
+            }
+        });
+        root.querySelector('[data-share-copy]')?.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(url);
+                root.querySelector('[data-share-status]').textContent = JSON.parse(root.dataset.labels).copied;
+                analyticsAction(root, 'copy', 'copy_link');
+            } catch {
+                const field = document.createElement('textarea'); field.value = url; field.setAttribute('readonly', ''); field.style.position = 'fixed'; field.style.opacity = '0';
+                document.body.append(field); field.select();
+                if (!document.execCommand('copy')) { root.querySelector('[data-share-status]').textContent = url; field.remove(); return; }
+                field.remove();
+                root.querySelector('[data-share-status]').textContent = JSON.parse(root.dataset.labels).copied;
+                analyticsAction(root, 'copy', 'copy_link');
+            }
+        });
+    });
+};
+
 /* Cooking mode: one overlay and state contract, with local or authenticated persistence. */
 const initCookingMode = () => {
     const overlay = document.querySelector('[data-cooking-overlay]');
@@ -170,6 +246,23 @@ const initCookingMode = () => {
     let renderedContent = '';
     let renderedIngredients = '';
     const finished = new Set();
+    let cookingMeasurement = null;
+    let cookingHalfMeasured = false;
+    let cookingCompleteMeasured = false;
+    let cookingAnalyticsQueue = Promise.resolve();
+    const cookingAnalytics = (action) => {
+        const authenticated = enhanced && !!labels.sessionUser;
+        if (!cookingMeasurement || (authenticated && action !== 'abandoned')) return;
+        if (!authenticated && !overlay.dataset.analyticsToken) return;
+        const locale = document.documentElement.lang === 'el' ? 'el' : 'en';
+        const payload = { token: overlay.dataset.analyticsToken || null, session: authenticated ? client?.record?.id : null,
+            interaction: cookingMeasurement, action };
+        cookingAnalyticsQueue = cookingAnalyticsQueue.then(() => fetch(`/${locale}/analytics/cooking`, {
+            method: 'POST', credentials: 'same-origin', keepalive: true,
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+            body: JSON.stringify(payload),
+        })).catch(() => {});
+    };
     const clock = cookingClock();
     const text = (node, value) => { if (node && node.textContent !== String(value ?? '')) node.textContent = value ?? ''; };
     const element = (tag, className, value) => { const node = document.createElement(tag); if (className) node.className = className; if (value !== undefined) node.textContent = value; return node; };
@@ -238,6 +331,7 @@ const initCookingMode = () => {
         notify: (next) => { record = cookingContextRecord(next); blocked = false; if (open) render(); },
     }) : null;
     const now = () => client ? client.now() : clock.now();
+    const cookingRootSteps = () => Object.values((client?.record ?? record)?.state?.steps ?? {});
     const status = (message) => text(els.status, message);
     const lockControls = () => {
         overlay.querySelectorAll('[data-cooking-interactive] button, [data-cooking-interactive] input, [data-cooking-previous], [data-cooking-next], [data-text-smaller], [data-text-larger], [data-cooking-again], [data-cooking-context-back]')
@@ -261,6 +355,12 @@ const initCookingMode = () => {
                 record = cookingContextRecord(await client.send(scoped));
             }
             else { record = applyCookingEvent(record, event, now()); rememberLegacy(); }
+            const steps = cookingRootSteps();
+            const done = steps.filter(step => step.status === 'completed').length;
+            const total = steps.length;
+            if (done >= Math.ceil(total / 2) && !cookingHalfMeasured) { cookingHalfMeasured = true; cookingAnalytics('progress'); }
+            if (done === total && !cookingCompleteMeasured) { cookingCompleteMeasured = true; cookingAnalytics('completed'); }
+            if (event.action === 'timer_start') cookingAnalytics('timer_used');
             status(enhanced && labels.sessionUser ? labels.saved : '');
             if (event.action.startsWith('timer_')) finished.delete(event.step);
         } catch (error) { fail(error); }
@@ -455,6 +555,8 @@ const initCookingMode = () => {
     const background = (value) => [...(overlay.parentElement?.children ?? []), document.querySelector('.site-header'), document.querySelector('.site-footer'), document.querySelector('.kitchen-bottom-nav')]
         .filter((node) => node && node !== overlay).forEach((node) => node.toggleAttribute('inert', value));
     const close = () => {
+        if (open && record && cookingRootSteps().some(step => step.status !== 'completed')) cookingAnalytics('abandoned');
+        cookingMeasurement = null;
         open = false; overlay.hidden = true; background(false); document.documentElement.classList.remove('cooking-open');
         if (ticker !== null) clearInterval(ticker); ticker = null; wantsWake = false; els.wake.setAttribute('aria-pressed', 'false'); text(els.wake, labels.labelWakeOff); releaseWake(); start.focus();
     };
@@ -481,6 +583,12 @@ const initCookingMode = () => {
                 record = { ...legacyRecord, state: restoreCookingProgress(storage.read(`${legacyKey}:v2`, initial), legacyRecord.content) };
                 renderedIngredients = ''; record = applyCookingEvent(record, { action: 'visit', step: record.state.active_step }, now());
             }
+            cookingMeasurement = analyticsId();
+            const steps = cookingRootSteps();
+            const done = steps.filter(step => step.status === 'completed').length;
+            cookingHalfMeasured = done >= Math.ceil(steps.length / 2);
+            cookingCompleteMeasured = steps.length > 0 && done === steps.length;
+            cookingAnalytics(done > 0 ? 'resumed' : 'started');
             status(client && labels.sessionUser ? labels.saved : ''); if (open) render();
         } catch (error) { fail(error); }
         finally { busy--; lockControls(); }
@@ -492,7 +600,7 @@ const initCookingMode = () => {
     els.smaller.addEventListener('click', () => commit({ action: 'size', size: record.state.size - 1 })); els.larger.addEventListener('click', () => commit({ action: 'size', size: record.state.size + 1 }));
     els.servings.closest('[data-cooking-servings-control]').hidden = !enhanced;
     els.servings.addEventListener('change', () => commit({ action: 'servings', servings: els.servings.value }));
-    els.again.addEventListener('click', async () => { if (!client || busy) return; busy++; lockControls(); try { record = cookingContextRecord(await client.again()); finished.clear(); render(); } catch (error) { fail(error); } finally { busy--; lockControls(); } });
+    els.again.addEventListener('click', async () => { if (!client || busy) return; busy++; lockControls(); try { record = cookingContextRecord(await client.again()); finished.clear(); cookingMeasurement = analyticsId(); cookingHalfMeasured = false; cookingCompleteMeasured = false; cookingAnalytics('started'); render(); } catch (error) { fail(error); } finally { busy--; lockControls(); } });
     els.sound.addEventListener('click', () => { sound = !sound; els.sound.setAttribute('aria-pressed', String(sound)); text(els.sound, sound ? labels.soundOn : labels.soundOff); });
     if ('wakeLock' in navigator) {
         els.wake.hidden = false;
@@ -528,6 +636,20 @@ document.addEventListener('DOMContentLoaded', () => {
     initJump();
     initPrint();
     initCookingMode();
+    initRecipeSharing();
+    document.querySelectorAll('[data-copy-week-share]').forEach((button) => button.addEventListener('click', async () => {
+        const field = document.querySelector('[data-week-share-url]');
+        field?.select();
+        try { await navigator.clipboard.writeText(field.value); button.textContent = button.dataset.copied || 'Copied'; }
+        catch { document.execCommand('copy'); button.textContent = button.dataset.copied || 'Copied'; }
+    }));
+    document.querySelectorAll('[data-native-week-share]').forEach((button) => {
+        if (!navigator.share) { button.hidden = true; return; }
+        button.addEventListener('click', async () => {
+            try { await navigator.share({ title: button.dataset.title, text: button.dataset.text, url: button.dataset.url }); }
+            catch (error) { if (error.name !== 'AbortError') button.setAttribute('aria-label', error.message); }
+        });
+    });
 });
 
 /* Native disclosures retain keyboard and no-JavaScript operation. */
@@ -669,3 +791,10 @@ const installNestedLivewireHooks = () => {
 document.addEventListener('livewire:init', installNestedLivewireHooks);
 document.addEventListener('livewire:initialized', () => { installNestedLivewireHooks(); flushPlannerModes(); });
 installNestedLivewireHooks();
+
+// Delegation also covers result cards replaced by Livewire; no keystroke or pantry logging.
+document.addEventListener('click', (event) => {
+    const link = event.target.closest('a[href]');
+    const root = link?.closest('[data-analytics-select]');
+    if (root) analyticsAction(root, root.dataset.analyticsSelect);
+});

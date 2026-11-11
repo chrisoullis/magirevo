@@ -6,7 +6,7 @@ return [
     'heading' => 'Your meal planner',
     'intro' => 'Plan breakfast, lunch, dinner and snacks for the week. Only you can see this plan.',
     'household_heading' => ':name meal plan',
-    'household_intro' => 'A shared plan for everyone in this household. It updates automatically every 30 seconds.',
+    'household_intro' => 'Live household collaboration: members with edit access update this shared plan. A read-only copy can be shared separately. It updates automatically every 30 seconds.',
     'week_nav' => 'Week navigation',
     'previous_week' => 'Previous',
     'next_week' => 'Next',

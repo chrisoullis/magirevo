@@ -83,6 +83,7 @@ class RecipeShareService
         [$share, $isNew] = DB::transaction(fn (): array => $this->grant($owner, $recipe, $recipient));
 
         if ($isNew) {
+            app(AnalyticsTracker::class)->operational('recipe_share_internal_created', 'internal');
             $this->audit->record('recipe_shared', [
                 'recipe_id' => $recipe->getKey(),
                 'user_id' => $recipient->getKey(),
@@ -114,6 +115,7 @@ class RecipeShareService
         });
 
         if ($revoked) {
+            app(AnalyticsTracker::class)->operational('recipe_share_internal_revoked', 'internal');
             $this->audit->record('recipe_share_revoked', [
                 'recipe_id' => $recipe->getKey(),
                 'user_id' => $share->user_id,

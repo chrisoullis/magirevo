@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Ingredient;
 use App\Models\IngredientAllergenAssessment;
 use App\Models\IngredientComponent;
 use App\Models\IngredientDietaryAssessment;
@@ -15,9 +16,13 @@ use App\Models\RecipeIngredientTranslation;
 use App\Models\RecipeShare;
 use App\Models\RecipeStep;
 use App\Models\RecipeStepTranslation;
+use App\Observers\AnalyticsSubjectObserver;
 use App\Observers\DietaryRevalidationObserver;
 use App\Observers\IngredientDietaryMetadataObserver;
 use App\Observers\VariationMediaEditObserver;
+use App\Services\AnalyticsNotificationListener;
+use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
@@ -36,6 +41,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(NotificationSent::class, [AnalyticsNotificationListener::class, 'handle']);
+        Recipe::observe(AnalyticsSubjectObserver::class);
+        Ingredient::observe(AnalyticsSubjectObserver::class);
+
         foreach ([Media::class, MediaTranslation::class] as $model) {
             $model::observe(VariationMediaEditObserver::class);
         }

@@ -142,10 +142,15 @@ class MealPlanTemplateService
                 $existing->put($this->slot($item->recipe_id, $date, $item->meal_type->value), true);
                 $total++;
                 $counts['added']++;
+                app(AnalyticsTracker::class)->feature('plan_recipe_added');
             }
 
             $this->audit->record('meal_plan_template_applied', ['template_id' => $template->getKey(), 'meal_plan_id' => $plan->getKey(), 'added' => $counts['added']]);
         });
+
+        if ($counts['added'] > 0) {
+            app(AnalyticsTracker::class)->feature('plan_reused');
+        }
 
         return $counts;
     }

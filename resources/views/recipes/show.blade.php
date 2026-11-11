@@ -1,15 +1,20 @@
 @extends('layouts.app')
 
-@section('title', ($recipe->seo_title ?: $recipe->title).' | My Kitchen')
-@section('meta_description', (string) ($recipe->seo_description ?: $recipe->summary))
-@section('og_title', ($recipe->seo_title ?: $recipe->title).' | My Kitchen')
-@section('og_type', 'article')
 @if ($isPublic)
+    @section('title', ($recipe->seo_title ?: $recipe->title).' | My Kitchen')
+    @section('meta_description', (string) ($recipe->seo_description ?: $recipe->summary))
+    @section('og_title', ($recipe->seo_title ?: $recipe->title).' | My Kitchen')
+    @section('og_type', 'article')
     @section('og_image', $recipe->coverUrl())
 @else
+    @section('private_page', 'true')
+    @section('title', __('sharing.protected_title'))
+    @section('meta_description', __('sharing.protected_description'))
+    @section('og_title', __('sharing.protected_title'))
+    @section('og_type', 'website')
     @section('robots', 'noindex, nofollow, noarchive')
 @endif
-@section('canonical', $alternateUrls[$locale])
+@section('canonical', $isPublic ? $alternateUrls[$locale] : route('home.localized', ['locale' => $locale]))
 
 @if ($isPublic)
     @push('head')
@@ -25,6 +30,11 @@
     $showJump = mb_strlen(trim(strip_tags($introductionHtml))) > \App\Services\RecipeContentPresenter::LONG_INTRODUCTION_CHARACTERS;
     $printUrl = route('recipes.print', ['locale' => $locale, 'slug' => $recipe->slug], false);
 @endphp
+
+@if ($isPublic)
+    @section('og_image_width', $cover?->width ?: 1200)
+    @section('og_image_height', $cover?->height ?: 900)
+@endif
 
 @section('content')
     <article class="recipe-detail recipe-experience">
@@ -72,6 +82,23 @@
                     @endcan
                 @endif
                 <div class="recipe-actions">
+                    @if ($isPublic && ($shareActionCount = app(\App\Services\AnalyticsReportService::class)->publicShareCount($recipe)) !== null)
+                        <p>{{ __('analytics.share_actions') }}: {{ $shareActionCount }}</p>
+                    @endif
+                    @if ($isPublic)
+                        <div class="recipe-share" data-recipe-share data-analytics-token="{{ app(\App\Services\AnalyticsActionToken::class)->issue($recipe) }}" data-title="{{ $recipe->title }}" data-text="{{ $recipe->summary }}" data-url="{{ $alternateUrls[$locale] }}" data-image="{{ $recipe->coverUrl() }}" data-labels="{{ json_encode(['copied' => __('sharing.link_copied'), 'copy' => __('sharing.copy_link'), 'native' => __('sharing.native_share')], JSON_HEX_APOS | JSON_HEX_QUOT) }}">
+                            <button class="button" type="button" data-share-toggle aria-expanded="false" aria-controls="recipe-share-menu">{{ __('sharing.share_recipe') }}</button>
+                            <div id="recipe-share-menu" class="recipe-share-menu" data-share-menu role="group" aria-label="{{ __('sharing.share_recipe') }}" hidden>
+                                <button type="button" data-share-native>{{ __('sharing.native_share') }}</button>
+                                <a data-share-whatsapp target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                                <a data-share-facebook target="_blank" rel="noopener noreferrer">Facebook</a>
+                                <a data-share-pinterest target="_blank" rel="noopener noreferrer">Pinterest</a>
+                                <a data-share-email>{{ __('sharing.email') }}</a>
+                                <button type="button" data-share-copy>{{ __('sharing.copy_link') }}</button>
+                                <span role="status" aria-live="polite" data-share-status></span>
+                            </div>
+                        </div>
+                    @endif
                     @if ($showJump)
                         <a class="button" href="#recipe-content" data-jump-to-recipe>{{ __('site.jump_to_recipe') }}</a>
                     @endif
@@ -143,7 +170,7 @@
             </section>
         </div>
         @if ($steps !== [])
-            <div class="cooking-overlay" role="dialog" aria-modal="true" aria-labelledby="cooking-title" data-cooking-overlay data-session-enabled="{{ config('cooking.sessions_enabled') ? 'true' : 'false' }}" data-session-user="{{ auth()->user()?->hasVerifiedEmail() ? auth()->id() : '' }}" data-page-hash="{{ $cookingPageHash ?? '' }}" data-recipe-id="{{ $recipe->id }}" data-state-version="{{ $recipe->current_revision_id ?? $recipe->updated_at?->getTimestamp() }}" data-total="{{ count($steps) }}" hidden
+            <div class="cooking-overlay" role="dialog" aria-modal="true" aria-labelledby="cooking-title" data-cooking-overlay data-analytics-token="{{ $isPublic ? app(\App\Services\AnalyticsActionToken::class)->issue($recipe) : '' }}" data-session-enabled="{{ config('cooking.sessions_enabled') ? 'true' : 'false' }}" data-session-user="{{ auth()->user()?->hasVerifiedEmail() ? auth()->id() : '' }}" data-page-hash="{{ $cookingPageHash ?? '' }}" data-recipe-id="{{ $recipe->id }}" data-state-version="{{ $recipe->current_revision_id ?? $recipe->updated_at?->getTimestamp() }}" data-total="{{ count($steps) }}" hidden
                 data-label-progress="{{ __('site.cooking_mode_progress', ['current' => '{current}', 'total' => '{total}']) }}"
                 data-label-done-count="{{ __('site.cooking_completed_count', ['count' => '{count}']) }}"
                 data-label-timer-start="{{ __('site.timer_start', ['minutes' => '{minutes}']) }}"
@@ -246,7 +273,7 @@
                 <h2>{{ __('site.related') }}</h2>
                 <div class="recipe-grid">
                     @foreach ($related as $item)
-                        <x-recipe-card :recipe="$item" :locale="$locale" />
+                        <x-recipe-card analytics-action="recommendation" :recipe="$item" :locale="$locale" />
                     @endforeach
                 </div>
             </section>

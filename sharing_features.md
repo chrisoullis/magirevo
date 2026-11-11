@@ -2,7 +2,7 @@
 # Recipe Sharing + Weekly Meal Plan Sharing
 # Bilingual Laravel Cooking Website — Safe, Resumable Codex Implementation
 
-> **Status:** NOT STARTED — requires Stage 0 reconciliation with the actual repository.
+> **Status:** Stages 0–6 complete. Implementation and release checks are verified in the current workspace.
 > **Execution:** Codex is authorized to continue through stages after Stage 0 when safe; stop only for a critical blocker, suspected data loss, unclear permission/security policy, or missing prerequisites.
 > **Source of truth:** This document's `IMPLEMENTATION CHECKPOINT` section. Update it before ending each work session and after every completed stage.
 
@@ -158,49 +158,90 @@ Update this section IN PLACE after Stage 0, each stage and before ending work. D
 ```yaml
 project: Recipe Sharing + Weekly Meal Plan Sharing
 spec_file: sharing_features.md
-implementation_status: not_started
-current_stage: 0
-last_completed_stage: null
-stage_status: pending
+implementation_status: complete
+current_stage: 6
+last_completed_stage: 6
+stage_status: complete
 usage_remaining_percent: unknown
 last_verified_usage_source: none
-last_checkpoint_at: not_set
-working_branch: unknown
-migration_status: not_inspected
-uncommitted_work_present: unknown
-last_tests_run: not_run
+last_checkpoint_at: 2026-11-08 (UTC)
+working_branch: main
+migration_status: "2026_11_08_120000, 2026_11_08_133000 and 2026_11_08_140000 verified applied to both magirevo and the_sunday_table_test."
+uncommitted_work_present: true (pre-existing user changes preserved; recipe_as_ingredient.md deletion, documentation.md and analytics_features.md remain untouched)
+last_tests_run: "2026-11-08: focused sharing 25 tests/121 assertions passed; broad sharing + meal planner + household + shopping + recipe access 146 tests/487 assertions passed; both browser checks passed; npm build, Pint, PHP/JS syntax and diff checks passed."
 current_blockers: []
-next_safe_action: "Audit current repository and DB; reconcile existing sharing implementations."
+next_safe_action: "No remaining implementation stages. Configure the production mail provider and queue worker as part of deployment operations."
 ```
 
 ### Stage log
 
 | Stage | State | Files/migrations changed | Tests and results | Remaining tasks / blockers |
 |---|---|---|---|---|
-| 0 | Pending | — | — | Inspect repository and report safe plan |
-| 1 | Pending | — | — | Public recipe share |
-| 2 | Pending | — | — | Internal recipe grants/invitations |
-| 3 | Pending | — | — | Weekly plan snapshot backend |
-| 4 | Pending | — | — | Weekly plan sharing UI |
-| 5 | Pending | — | — | Household collaboration integration |
-| 6 | Pending | — | — | Final validation |
+| 0 | Complete | Read-only reconciliation of current models, policies, services, routes and views | Existing code inspected; no data changes | Record migration/test inventories and continue |
+| 1 | Complete | `resources/views/recipes/show.blade.php`, `resources/js/app.js`, `resources/css/recipe-experience.css`, `resources/views/layouts/app.blade.php`, `lang/{en,el}/sharing.php` | Focused/browser checks passed: public actions, EN/EL, clipboard, Escape/focus restoration, mobile sheet; protected metadata tested | No known Stage 1 code work; social preview depends on platform behavior |
+| 2 | Complete by existing implementation | `RecipeShare`, `RecipeShareService`, `RecipePolicy`, `RecipeAccessService`, `ManageRecipeSharing`, `SharedWithMeController`, `RecipeSharedWithYou` | Existing implementation inspected; not retested for this task | No invitation for unregistered email is added; the existing product grants only verified accounts |
+| 3 | Complete | `app/Models/MealPlanShare.php`, `app/Services/MealPlanShareService.php`, `app/Notifications/MealPlanShareLink.php`, `app/Console/Commands/PurgeMealPlanShares.php`, `config/sharing.php`, migrations `2026_11_08_120000_create_meal_plan_shares_table.php`, `2026_11_08_133000_enforce_meal_plan_share_snapshot_immutability.php`, `2026_11_08_140000_allow_meal_plan_share_source_detach.php` | Redaction, token hashing, preview freshness, expiry, revoke, immutability, source detach and queued email covered; all 25 focused sharing tests pass. All three migrations verified applied to both databases. | Production queue access/retention and mail provider are deployment operations. |
+| 4 | Complete | `app/Livewire/MealPlanner.php`, planner view, `app/Http/Controllers/MealPlanShareController.php`, `resources/views/sharing/week.blade.php`, `routes/web.php`, localized labels, `resources/js/app.js`, browser checks | Livewire preview/create/email/revoke test passes. Both browser checks pass: public menu EN/EL and weekly recipient token/localization/print/unavailable state. | None in implementation. |
+| 5 | Complete by reuse | `MealPlanPolicy`, `HouseholdAccess`, `HouseholdInvitationService`, `HouseholdManager`, `MealPlanService`, bilingual planner copy | Existing household live-plan role checks and household regression tests passed in previous 143-test run; sharing adds no membership or recipe grants. | No duplicate household collaboration model added. |
+| 6 | Complete | Security-focused tests, `tests/browser/recipe-sharing.cjs`, `tests/browser/meal-plan-sharing.cjs`, `tests/browser/README.md`, all files above | 25 focused tests/121 assertions; 146 broad regressions/487 assertions; both browser tests; production Vite build; Pint; PHP/JS syntax; diff checks; all migrations verified applied in both databases. | No remaining implementation work. |
 
 ### Work completed (append dated concise notes)
 
-- Not started.
+- 2026-11-08: Confirmed recipe sharing already uses `RecipeShare`, `RecipeShareService`, `RecipePolicy`, `RecipeAccessService`, `ManageRecipeSharing`, `SharedWithMeController`, and `RecipeSharedWithYou`; no duplicate recipe-share schema or invitation system is needed.
+- 2026-11-08: Confirmed `MealPlan` is week-scoped (Monday start), entries pin `planned_recipe_revision_id`, `MealPlanPolicy` gates personal vs household access, and `HouseholdAccess`/invitation services implement current roles. Public weekly snapshots are missing and require their own bounded token-backed snapshot storage.
+- 2026-11-08: Began Stage 1 with public-only share menu and bilingual labels. No new migration or database mutation. Existing `recipe_as_ingredient.md` deletion and untracked `documentation.md` are preserved as found.
+- 2026-11-08: Completed the public recipe menu and protected-page metadata safeguards. Added accessible EN/EL actions, copy fallback, mobile bottom sheet and keyboard focus restoration; browser check passed. The existing recipe grant architecture was retained; the separate prior permission bug fix is already in `main`.
+- 2026-11-08: Implemented immutable weekly snapshot storage, policy-checked preview with private-name redaction, SHA-256 token storage, fragment-to-Authorization redemption, expiry/revocation/rate limits, ID-only audit events, queued email, and scheduled 30-day retention cleanup. The latest additive trigger adjustment allows FK source references to null on deletion while keeping snapshot content immutable; a regression assertion now covers deletion of the source plan. Database apply/status verification is currently blocked by PostgreSQL connection failure at 127.0.0.1:5432.
+- 2026-11-08: Weekly share URLs keep bearer secrets in the fragment; the recipient page removes the fragment before redemption and sends the secret in an Authorization header. Recipient output uses DOM text nodes and server-generated public recipe URLs only.
+- 2026-11-08: Household collaboration reuses existing household planner permissions and invitation flow. Planner text distinguishes the live household plan from its separate read-only copy; no automatic household or recipe access is granted.
+- 2026-11-08: Verification evidence: earlier 22 sharing tests/102 assertions and broad 143 tests/468 assertions passed; recipe sharing browser check passed; production build, Pint, syntax and diff checks passed. A latest test rerun after email changes could not initialize its 23 tests because PostgreSQL was unreachable; no assertions ran. `php artisan migrate:status` also could not connect.
+- 2026-11-08: Added `tests/browser/meal-plan-sharing.cjs` for a mocked token-redemption response. Its syntax passes, but the browser run did not complete because Chromium required an unsandboxed launch and the local Laravel route returned 500 while PostgreSQL-backed sessions were unavailable.
+- 2026-11-08: Started the existing PostgreSQL 16 cluster from the host context, applied migration `140000` to the isolated test DB and application DB, and verified all three sharing migrations are applied in both.
+- 2026-11-08: Added a Livewire planner integration test covering localized preview, creation, email, and revocation. The first run exposed a JSONB key-order assertion; changed it to structural equality. Full focused sharing suite passes: 25 tests/121 assertions. Broader regression suite passes: 146 tests/487 assertions.
+- 2026-11-08: Added the locale to the non-secret `?locale=` query so invalid/expired links are localized before redemption; the bearer token remains in the URL fragment and is sent only in the Authorization header. Both Chromium checks pass, including EN/EL recipe menu, and Greek snapshot rendering, print, fragment clearing, token-header-only transport, and unavailable state.
+- 2026-11-08: Final `npm run build`, Pint, PHP/JS syntax and `git diff --check` pass. Codex usage remains unknown because no supported usage signal was available.
 
 ### Modified files / migrations (fill with real paths only)
 
-- None yet.
+- `resources/views/recipes/show.blade.php`
+- `resources/js/app.js`
+- `resources/css/recipe-experience.css`
+- `lang/en/sharing.php`
+- `lang/el/sharing.php`
+- `app/Models/MealPlan.php`
+- `app/Models/MealPlanShare.php`
+- `database/migrations/2026_11_08_120000_create_meal_plan_shares_table.php`
+- `database/migrations/2026_11_08_133000_enforce_meal_plan_share_snapshot_immutability.php`
+- `app/Services/MealPlanShareService.php`
+- `app/Notifications/MealPlanShareLink.php`
+- `app/Http/Controllers/MealPlanShareController.php`
+- `resources/views/sharing/week.blade.php`
+- `resources/views/livewire/meal-planner.blade.php`
+- `app/Services/MealPlanService.php`
+- `routes/web.php`
+- `app/Console/Commands/PurgeMealPlanShares.php`
+- `bootstrap/app.php`
+- `config/sharing.php`
+- `.env.example`
+- `database/migrations/2026_11_08_140000_allow_meal_plan_share_source_detach.php`
+- `tests/Feature/MealPlanSharingTest.php`
+- `tests/Feature/RecipeSharingTest.php`
+- `tests/browser/recipe-sharing.cjs`
+- `tests/browser/meal-plan-sharing.cjs`
+- `tests/browser/README.md`
 
 ### Tests: commands / pass / failures / not run
 
-- Not run.
+- Pass: `XDEBUG_MODE=off vendor/bin/phpunit --bootstrap tests/Support/PreserveDatabaseBootstrap.php tests/Feature/MealPlanSharingTest.php tests/Feature/RecipeSharingTest.php` — 25 tests, 121 assertions.
+- Pass: the focused sharing tests plus `MealPlanTest`, `HouseholdTest`, `ShoppingListTest`, and `RecipeAccessTest` — 146 tests, 487 assertions.
+- Pass: `tests/browser/recipe-sharing.cjs` — EN/EL menu, five actions, clipboard, Escape/focus restoration, zero page errors.
+- Pass: `tests/browser/meal-plan-sharing.cjs` — fragment removed, token sent only in Authorization header, Greek snapshot, print, unavailable state.
+- Pass: `npm run build`; `vendor/bin/pint --dirty --test`; changed PHP lint; both browser scripts pass `node --check`; `git diff --check`.
+- Pass: `php artisan migrate:status` and test DB status show all three sharing migrations applied in both databases.
 
 ### Outstanding risks and next steps
 
-- Confirm actual current recipe sharing / household models and permissions before schema work.
-- Identify any existing share link/token implementation to avoid duplication.
+- No implementation blockers remain. Before production deployment, configure the mail provider and queue worker and apply the migrations through the normal release process; queued jobs necessarily contain the intended recipient and bearer URL transiently, so queue access and retention should follow the existing operational controls.
 
 ## 10. Resuming in a new Codex session
 

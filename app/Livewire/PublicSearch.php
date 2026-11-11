@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Ingredient;
 use App\Models\Recipe;
 use App\Models\Tag;
+use App\Services\AnalyticsActionToken;
 use App\Services\RecipeSearch;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -36,7 +37,7 @@ class PublicSearch extends Component
         $suggestions = [];
         if (mb_strlen(trim($this->search)) >= 2 && mb_strlen($this->search) <= 100) {
             foreach ($searcher->recipes(Recipe::query()->published(), $this->search)->with('translations')->orderByDesc('is_featured')->orderByDesc('published_at')->orderByDesc('id')->limit(4)->get() as $recipe) {
-                $suggestions[] = ['kind' => 'recipe', 'title' => $recipe->translate($this->locale)->title, 'url' => route('recipes.show', ['locale' => $this->locale, 'slug' => $recipe->translate($this->locale)->slug], false)];
+                $suggestions[] = ['analytics_token' => app(AnalyticsActionToken::class)->issue($recipe), 'kind' => 'recipe', 'title' => $recipe->translate($this->locale)->title, 'url' => route('recipes.show', ['locale' => $this->locale, 'slug' => $recipe->translate($this->locale)->slug], false)];
             }
             foreach (Ingredient::query()->publiclyVisible($this->locale)->searchCatalogue($this->search)->with('translations')->orderBy('code')->limit(3)->get() as $ingredient) {
                 $suggestions[] = ['kind' => 'ingredient', 'title' => $ingredient->getTranslation($this->locale, false)->name, 'url' => $ingredient->encyclopediaUrl($this->locale)];

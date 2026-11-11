@@ -8,12 +8,14 @@ use App\Exceptions\StaleMealPlanException;
 use App\Models\Household;
 use App\Models\MealPlan;
 use App\Models\MealPlanEntry;
+use App\Models\MealPlanShare;
 use App\Models\Recipe;
 use App\Models\Tag;
 use App\Services\BatchCookService;
 use App\Services\DietaryClaimVisibility;
 use App\Services\HouseholdAccess;
 use App\Services\MealPlanService;
+use App\Services\MealPlanShareService;
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -52,6 +54,73 @@ class MealPlanner extends Component
     public int $editServings = 4;
 
     public string $editNotes = '';
+
+    #[Locked]
+    public ?string $shareUrl = null;
+
+    #[Locked]
+    public ?string $shareToken = null;
+
+    #[Locked]
+    public ?int $shareId = null;
+
+    public string $shareEmail = '';
+
+    public array $sharePreview = [];
+
+    public bool $shareServings = false;
+
+    #[Locked]
+    public ?string $sharePreviewHash = null;
+
+    public function previewShareWeek(MealPlanShareService $shares, MealPlanService $plans): void
+    {
+        $plan = $plans->findPlan(auth()->user(), $this->household(), $this->weekStart());
+        if ($plan === null) {
+            $this->addError('share', __('sharing.week.empty'));
+
+            return;
+        }
+        $this->sharePreview = $shares->preview(auth()->user(), $plan, $this->locale, $this->shareServings);
+        $this->sharePreviewHash = hash('sha256', json_encode($this->sharePreview, JSON_THROW_ON_ERROR));
+        $this->shareUrl = null;
+    }
+
+    public function confirmShareWeek(MealPlanShareService $shares, MealPlanService $plans): void
+    {
+        $plan = $plans->findPlan(auth()->user(), $this->household(), $this->weekStart());
+        abort_if($plan === null, 404);
+        $currentPreview = $shares->preview(auth()->user(), $plan, $this->locale, $this->shareServings);
+        if (! hash_equals((string) $this->sharePreviewHash, hash('sha256', json_encode($currentPreview, JSON_THROW_ON_ERROR)))) {
+            $this->sharePreview = $currentPreview;
+            $this->sharePreviewHash = hash('sha256', json_encode($currentPreview, JSON_THROW_ON_ERROR));
+            $this->addError('share', __('sharing.week.changed'));
+
+            return;
+        }
+        $created = $shares->create(auth()->user(), $plan, $this->locale, $this->shareServings, (string) $this->sharePreviewHash);
+        $this->shareUrl = route('sharing.week.show', ['locale' => $this->locale]).'#'.$created['token'];
+        $this->shareToken = $created['token'];
+        $this->shareId = $created['share']->id;
+        $this->sharePreview = [];
+        $this->sharePreviewHash = null;
+    }
+
+    public function emailWeekShare(MealPlanShareService $shares): void
+    {
+        $this->validate(['shareEmail' => ['required', 'email:rfc', 'max:254']]);
+        $share = MealPlanShare::query()->findOrFail($this->shareId);
+        $shares->emailLink(auth()->user(), $share, (string) $this->shareToken, $this->shareEmail, $this->locale);
+        $this->shareEmail = '';
+        session()->flash('status', __('sharing.week.email_sent'));
+    }
+
+    public function revokeWeekShare(MealPlanShareService $shares, int $shareId): void
+    {
+        $share = MealPlanShare::query()->findOrFail($shareId);
+        $shares->revoke(auth()->user(), $share);
+        session()->flash('status', __('sharing.week.revoked'));
+    }
 
     public function mount(string $locale, ?int $householdId = null): void
     {
@@ -255,6 +324,7 @@ class MealPlanner extends Component
                 : null,
             'meals' => MealType::cases(),
             'isCurrentWeek' => $start->equalTo(MealPlan::weekStartFor(now())),
+            'weekShares' => $plan?->shares()->whereNull('revoked_at')->where('expires_at', '>', now())->orderByDesc('created_at')->get() ?? collect(),
         ]);
     }
 

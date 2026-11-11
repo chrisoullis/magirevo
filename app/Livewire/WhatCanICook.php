@@ -13,6 +13,7 @@ use App\Models\RecipeIngredient;
 use App\Models\ShoppingList;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\AnalyticsTracker;
 use App\Services\DietaryClaimVisibility;
 use App\Services\HouseholdAccess;
 use App\Services\MealPlanService;
@@ -30,6 +31,14 @@ class WhatCanICook extends Component
     private const RESULT_LIMIT = 60;
 
     private array $resolvedCandidates = [];
+
+    private bool $measureQuery = false;
+
+    public function findRecipes(): void
+    {
+        $this->guardLocale();
+        $this->measureQuery = $this->selectedIngredients()->isNotEmpty();
+    }
 
     #[Locked]
     public string $locale = 'en';
@@ -296,6 +305,14 @@ class WhatCanICook extends Component
             ])
             ->take(self::RESULT_LIMIT)
             ->values();
+        if ($this->measureQuery) {
+            $tracker = app(AnalyticsTracker::class);
+            $tracker->feature('cook_query');
+            if ($results->isEmpty()) {
+                $tracker->feature('cook_zero_results');
+            }
+            $this->measureQuery = false;
+        }
         $user = $this->currentUser();
         $canUsePlanner = $user !== null && $access->canUsePlanner($user);
         $shoppingList = $canUsePlanner

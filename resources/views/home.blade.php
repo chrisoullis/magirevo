@@ -21,7 +21,7 @@
 
 @section('content')
     <section class="home-hero" aria-labelledby="home-hero-title">
-        <img class="home-hero-photo" src="{{ $hero?->coverUrl() ?? asset('images/recipe-placeholder.svg') }}" alt="" onerror="this.onerror=null;this.src='{{ asset('images/recipe-placeholder.svg') }}'" fetchpriority="high" loading="eager" width="1600" height="900">
+        <img class="home-hero-photo" src="{{ $heroCoverUrl }}" alt="" onerror="this.onerror=null;this.src='{{ asset('images/recipe-placeholder.svg') }}'" fetchpriority="high" loading="eager" width="1600" height="900">
         <div class="home-hero-shade"></div>
         <div class="home-container home-hero-copy">
             <span class="home-eyebrow">{{ __('homepage.hero_eyebrow') }}</span>
@@ -43,7 +43,7 @@
         <div class="home-section-heading"><div><span class="home-eyebrow">{{ __('homepage.from_our_kitchen') }}</span><h2 id="home-featured-title">{{ __('homepage.featured') }}</h2></div><a class="home-section-link" href="#recipes">{{ __('homepage.browse_all') }}<x-ui.icon name="arrow" /></a></div>
         <div class="recipe-grid home-recipe-grid">
             @forelse ($featured as $recipe)
-                <x-recipe-card :recipe="$recipe" :locale="app()->getLocale()" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :show-save="true" :saved="$savedIds->contains($recipe->id)" />
+                <x-recipe-card :cover-url="$coverUrls[$recipe->id]" :recipe="$recipe" :locale="app()->getLocale()" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :show-save="true" :saved="$savedIds->contains($recipe->id)" />
             @empty
                 <div class="home-empty"><x-ui.icon name="book" /><p>{{ __('homepage.no_recipes') }}</p><a href="{{ route('ingredients.index', ['locale' => app()->getLocale()], false) }}">{{ __('homepage.browse_ingredients') }}</a></div>
             @endforelse
@@ -77,7 +77,7 @@
         @php($discovery = $recent->isNotEmpty() ? $recent : $quick)
         <section class="home-discovery home-container" aria-labelledby="home-discovery-title">
             <div class="home-section-heading"><div><span class="home-eyebrow">{{ __('homepage.fresh_ideas') }}</span><h2 id="home-discovery-title">{{ __($recent->isNotEmpty() ? 'homepage.recent' : 'homepage.quick_meals') }}</h2></div><a class="home-section-link" href="{{ route('home.localized', ['locale' => app()->getLocale(), 'sort' => $recent->isNotEmpty() ? 'newest' : 'quickest'], false) }}#recipes">{{ __('homepage.explore') }}<x-ui.icon name="arrow" /></a></div>
-            <div class="recipe-grid home-recipe-grid">@foreach ($discovery as $recipe)<x-recipe-card :recipe="$recipe" :locale="app()->getLocale()" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :show-save="true" :saved="$savedIds->contains($recipe->id)" />@endforeach</div>
+            <div class="recipe-grid home-recipe-grid">@foreach ($discovery as $recipe)<x-recipe-card :cover-url="$coverUrls[$recipe->id]" :recipe="$recipe" :locale="app()->getLocale()" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :show-save="true" :saved="$savedIds->contains($recipe->id)" />@endforeach</div>
         </section>
     @endif
 

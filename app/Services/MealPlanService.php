@@ -58,11 +58,18 @@ class MealPlanService
         $existing = fn (): ?MealPlan => $this->scopeQuery($actor, $household)->whereDate('week_start', $weekStart)->first();
 
         try {
-            return $existing() ?? MealPlan::create([
+            $existingPlan = $existing();
+            if ($existingPlan !== null) {
+                return $existingPlan;
+            }
+            $createdPlan = MealPlan::create([
                 'household_id' => $household?->getKey(),
                 'created_by' => $actor->getKey(),
                 'week_start' => $weekStart,
             ]);
+            app(AnalyticsTracker::class)->feature('plan_created');
+
+            return $createdPlan;
         } catch (UniqueConstraintViolationException) {
             // A concurrent request created the same week first; use theirs.
             return $existing() ?? throw new StaleMealPlanException;
@@ -124,6 +131,7 @@ class MealPlanService
                 }
             }
 
+            app(AnalyticsTracker::class)->feature('plan_recipe_added');
             $this->audit->record('meal_plan_entry_added', ['meal_plan_id' => $plan->getKey(), 'entry_id' => $entry->getKey(), 'recipe_id' => $recipe->getKey()]);
 
             return $entry;
@@ -380,6 +388,9 @@ class MealPlanService
                 'meal' => $entry->meal_type,
                 'servings' => $entry->servings,
                 'available' => $available,
+                'public' => $subject instanceof RecipeRevision
+                    ? $subject->recipe?->isPubliclyAccessible() === true
+                    : $recipe?->isPubliclyAccessible() === true,
                 'recipe_updated' => $available && $entry->planned_recipe_revision_id !== null && $recipe->current_revision_id !== null && $entry->planned_recipe_revision_id !== $recipe->current_revision_id,
                 'title' => $available && $subject instanceof RecipeRevision ? ($subject->payload['translations'][$locale]['title'] ?? $translation?->title) : $translation?->title,
                 'url' => $translation ? route('recipes.show', ['locale' => $translation->locale, 'slug' => $translation->slug], false) : null,

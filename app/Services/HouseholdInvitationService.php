@@ -139,6 +139,7 @@ class HouseholdInvitationService
                 }
 
                 $invitation->household->members()->create(['user_id' => $user->getKey(), 'role' => $invitation->role]);
+                app(AnalyticsTracker::class)->operational('household_plan_share_access_granted', 'household');
             }
 
             $invitation->update(['accepted_at' => now(), 'accepted_by' => $user->getKey()]);

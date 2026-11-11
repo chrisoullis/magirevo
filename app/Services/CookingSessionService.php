@@ -50,6 +50,7 @@ class CookingSessionService
             $session->setRelation('recipe', $recipe)->setRelation('revision', $revision);
             abort_unless(Gate::forUser($actor)->allows('view', $session), 404);
             $session->save();
+            app(AnalyticsTracker::class)->feature('cooking_started');
             app(RecipeAccessService::class)->recordModerationAccess($actor, $recipe, 'cooking_session');
 
             return $session->refresh();
@@ -62,6 +63,7 @@ class CookingSessionService
         abort_unless(Str::isUuid($id), 404);
         $session = CookingSession::query()->where('user_id', $actor->id)->with(['recipe', 'revision'])->findOrFail($id);
         abort_unless(Gate::forUser($actor)->allows('view', $session), 404);
+        app(AnalyticsTracker::class)->feature('cooking_resumed');
 
         return $session;
     }
@@ -106,6 +108,20 @@ class CookingSessionService
             }
             $status = $this->progress->completed($state) ? 'completed' : 'active';
             if ($state != $session->state || $servings !== $session->servings || $status !== $session->status) {
+                $wasCompleted = $session->status === 'completed';
+                $beforeDone = collect($session->state['steps'])->where('status', 'completed')->count();
+                $afterDone = collect($state['steps'])->where('status', 'completed')->count();
+                $half = (int) ceil(count($state['steps']) / 2);
+                $tracker = app(AnalyticsTracker::class);
+                if (! $wasCompleted && $status === 'completed') {
+                    $tracker->feature('cooking_completed');
+                }
+                if ($beforeDone < $half && $afterDone >= $half) {
+                    $tracker->feature('cooking_progress');
+                }
+                if (($event['action'] ?? '') === 'timer_start') {
+                    $tracker->feature('cooking_timer_used');
+                }
                 $session->forceFill(['state' => $state, 'servings' => $servings, 'status' => $status, 'version' => $session->version + 1])->save();
             }
 

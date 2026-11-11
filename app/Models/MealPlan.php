@@ -47,4 +47,9 @@ class MealPlan extends Model
     {
         return $this->hasMany(MealPlanEntry::class);
     }
+
+    public function shares(): HasMany
+    {
+        return $this->hasMany(MealPlanShare::class);
+    }
 }

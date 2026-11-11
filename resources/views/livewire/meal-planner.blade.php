@@ -6,6 +6,10 @@
         <h1 class="text-3xl leading-tight break-words">{{ $household ? __('planner.household_heading', ['name' => $household->name]) : __('planner.heading') }}</h1>
         <p>{{ $household ? __('planner.household_intro') : __('planner.intro') }}</p>
         <div class="flex flex-wrap gap-2">
+            @if ($canEdit)
+                <label class="flex min-h-11 items-center gap-2"><input type="checkbox" wire:model="shareServings">{{ __('sharing.week.include_servings') }}</label>
+                <button class="button min-h-11" type="button" wire:click="previewShareWeek">{{ __('sharing.week.share') }}</button>
+            @endif
             <a class="button min-h-11" href="{{ $household ? route('households.shopping', ['locale' => $locale, 'household' => $household->id, 'week' => $start->toDateString()], false) : route('planner.shopping', ['locale' => $locale, 'week' => $start->toDateString()], false) }}">{{ __('planner.shopping.nav') }}</a>
             <a class="button min-h-11" href="{{ $household ? route('households.templates', ['locale' => $locale, 'household' => $household->id, 'week' => $start->toDateString()], false) : route('planner.templates', ['locale' => $locale, 'week' => $start->toDateString()], false) }}">{{ __('planner.templates.nav') }}</a>
             <a class="button min-h-11" href="{{ $household ? route('households.batches', ['locale' => $locale, 'household' => $household->id], false) : route('planner.batches', ['locale' => $locale], false) }}">{{ __('planner.batches.nav') }}</a>
@@ -27,6 +31,44 @@
         </div>
         <button class="button min-h-11" type="button" wire:click="nextWeek">{{ __('planner.next_week') }} &rarr;</button>
     </nav>
+
+    @error('share')<p class="field-error" role="alert">{{ $message }}</p>@enderror
+    @if ($sharePreview)
+        <section class="rounded border border-current/20 p-4" aria-live="polite">
+            <h2 class="text-lg font-semibold">{{ __('sharing.week.preview_title') }}</h2>
+            <p>{{ __('sharing.week.redaction_note') }}</p>
+            @foreach ($sharePreview['days'] as $date => $entries)
+                <h3>{{ \Carbon\CarbonImmutable::parse($date)->locale($locale)->translatedFormat('l j F') }}</h3>
+                <ul>@foreach ($entries as $entry)<li>{{ __('planner.meals.'.$entry['meal']) }}: {{ $entry['name'] }} @if (isset($entry['servings'])) · {{ $entry['servings'] }} {{ __('site.servings') }} @endif</li>@endforeach</ul>
+            @endforeach
+            <button class="button min-h-11" type="button" wire:click="confirmShareWeek">{{ __('sharing.week.confirm') }}</button>
+        </section>
+    @endif
+    @if ($shareUrl)
+        <section class="rounded border border-current/20 p-4" aria-live="polite">
+            <h2 class="text-lg font-semibold">{{ __('sharing.week.preview_ready') }}</h2>
+            <p>{{ __('sharing.week.read_only') }} · {{ __('sharing.week.copy_warning') }}</p>
+            <label class="sr-only" for="week-share-url">{{ __('sharing.week.link') }}</label>
+            <input id="week-share-url" class="min-h-11 w-full rounded border px-3" readonly value="{{ $shareUrl }}" data-week-share-url>
+            <button class="button min-h-11" type="button" data-copy-week-share data-copied="{{ __('sharing.link_copied') }}">{{ __('sharing.week.copy') }}</button>
+            <button class="button min-h-11" type="button" data-native-week-share data-title="{{ __('sharing.week.title') }}" data-text="{{ __('sharing.week.read_only') }}" data-url="{{ $shareUrl }}">{{ __('sharing.native_share') }}</button>
+            <form class="flex flex-wrap items-end gap-2" wire:submit="emailWeekShare">
+                <label class="flex flex-col gap-1">{{ __('sharing.week.recipient_email') }}
+                    <input class="min-h-11 rounded border px-3" type="email" autocomplete="email" maxlength="254" required wire:model="shareEmail">
+                </label>
+                @error('shareEmail')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+                <button class="button min-h-11" type="submit" wire:loading.attr="disabled">{{ __('sharing.week.email') }}</button>
+            </form>
+        </section>
+    @endif
+    @if ($canEdit && $weekShares->isNotEmpty())
+        <section aria-label="{{ __('sharing.week.active_links') }}">
+            <h2 class="text-lg font-semibold">{{ __('sharing.week.active_links') }}</h2>
+            @foreach ($weekShares as $weekShare)
+                <div class="flex flex-wrap items-center gap-3"><span>{{ __('sharing.week.expires_short', ['date' => $weekShare->expires_at->locale($locale)->translatedFormat('j F Y')]) }}</span><button class="text-link min-h-11" type="button" wire:click="revokeWeekShare({{ $weekShare->id }})">{{ __('sharing.week.revoke') }}</button></div>
+            @endforeach
+        </section>
+    @endif
 
     @if ($canEdit)
         <form class="flex flex-col gap-3 rounded border border-current/20 p-4" wire:submit="addEntry">

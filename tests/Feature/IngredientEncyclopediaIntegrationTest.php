@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\IngredientImageService;
 use App\Services\MealPlanService;
 use App\Services\RecipeContentPresenter;
+use App\Services\RecipeRevisionService;
 use App\Services\ShoppingListService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -154,7 +155,8 @@ class IngredientEncyclopediaIntegrationTest extends TestCase
         $plan = MealPlan::factory()->create(['created_by' => $owner->id]);
         $substitution = IngredientSubstitution::factory()->approved()->create(['ingredient_id' => $ingredient->id, 'replacement_ingredient_id' => $replacement->id]);
         $service = app(MealPlanService::class);
-        $entry = $service->addEntry($owner, $plan, $recipe, $plan->week_start, MealType::Dinner, 2, confirmedSubstitutions: [$ingredient->id => ['substitution_id' => $substitution->id, 'replacement_ingredient_id' => $replacement->id]]);
+        $line = $recipe->recipeIngredients()->sole();
+        $entry = $service->addEntry($owner, $plan, $recipe, $plan->week_start, MealType::Dinner, 2, confirmedSubstitutions: [$line->id => ['substitution_id' => $substitution->id, 'replacement_ingredient_id' => $replacement->id]]);
         $hidden = MealPlanEntry::factory()->create(['meal_plan_id' => $plan->id, 'recipe_id' => $unavailable->id]);
         $view = $service->weekView($owner, $plan, 'el')->flatMap(fn ($day) => $day->flatten(1))->keyBy('id');
         $this->assertSame('/el/ingredients/tomato-el', $view[$entry->id]['ingredients'][0]['url']);
@@ -204,13 +206,19 @@ class IngredientEncyclopediaIntegrationTest extends TestCase
             DB::flushQueryLog();
             app(MealPlanService::class)->weekView($owner, $plan, 'en');
             app(ShoppingListService::class)->itemsView($owner, $list, 'en');
-            $count = count(DB::getQueryLog());
+            // Graph resolution performs its own revision/authorization queries. This regression
+            // specifically guards the encyclopedia metadata used to construct ingredient links.
+            $count = collect(DB::getQueryLog())->filter(fn (array $query): bool => preg_match(
+                '/from "(?:ingredient_translations|ingredient_catalog_groups|ingredient_catalog_group_translations)"/i',
+                $query['query'],
+            ) === 1)->count();
             DB::disableQueryLog();
 
             return $count;
         };
         $addIngredient(0);
         $single = $read();
+        $this->assertGreaterThan(0, $single, 'The batching check must observe real encyclopedia metadata queries.');
         for ($i = 1; $i <= 8; $i++) {
             $addIngredient($i);
         }
@@ -231,6 +239,10 @@ class IngredientEncyclopediaIntegrationTest extends TestCase
         $recipe = $factory->create(['base_servings' => 2]);
         RecipeIngredient::factory()->create(['recipe_id' => $recipe->id, 'ingredient_id' => $ingredient->id, 'unit_id' => null, 'quantity' => '2']);
 
-        return $recipe;
+        if ($public) {
+            app(RecipeRevisionService::class)->syncPublishedFromLive($recipe->id);
+        }
+
+        return $recipe->fresh();
     }
 }

@@ -1,4 +1,24 @@
-# Public search browser regression
+# Browser regressions
+
+## Public recipe sharing menu
+
+`recipe-sharing.cjs` checks the public Share Recipe menu in English and Greek at a mobile width, including its action links, clipboard copy, Escape dismissal, and focus restoration. It needs the existing public browser fixture recipe and an already running local application; it does not modify content.
+
+```sh
+SHARING_BROWSER_URL=http://127.0.0.1:8017 NODE_PATH=/tmp/cooking-stage7-browser/node_modules \
+  node tests/browser/recipe-sharing.cjs
+```
+
+## Weekly snapshot recipient page
+
+`meal-plan-sharing.cjs` mocks only the token redemption response and checks the rendered recipient page: fragment removal, bearer header transport, Greek content labels, print, and the generic unavailable state. Run it against the local app with a working session configuration and Playwright installed as above.
+
+```sh
+SHARING_BROWSER_URL=http://127.0.0.1:8018 NODE_PATH=/tmp/cooking-stage7-browser/node_modules \
+  node tests/browser/meal-plan-sharing.cjs
+```
+
+## Public search
 
 This browser check covers the asynchronous Livewire/Alpine suggestion regression found during Stage 9. It needs the existing bilingual demo recipe seed and an isolated running application. It does not create or modify recipe content.
 
@@ -63,3 +83,24 @@ NODE_PATH=/tmp/cooking-stage7-browser/node_modules node tests/browser/cooking-li
 ```
 
 The live check uses two independent browser contexts with real login cookies, session endpoints and version conflicts. It verifies cross-browser resume, timers/checklist persistence, refresh/history restoration, ID-only browser storage, EN/EL accessibility trees, Axe WCAG A/AA findings, Add group and recipe component selection in both contributor editors, and shared child cooking contexts that preserve parent progress/timers across browsers and refresh. Every run starts a new scratch session for repeatability. The output distinguishes actual history navigation from a successful persisted bfcache restore; Chromium may reload instead. Axe/accessibility-tree checks do not establish actual screen-reader speech or human audio/video playback quality.
+
+
+## Share Analytics outcome checks
+
+`share-analytics.cjs` runs the real built sharing adapter with mocked analytics HTTP responses. It checks failed clipboard/fallback exclusion, successful double-click interaction coalescing, external intent semantics, cancelled vs resolved native sharing, bounded payloads and safe behavior without browser UUID support. It does not enable collection or persist analytics events. Build assets first, use the existing public fixture recipe and an isolated loopback app server.
+
+```sh
+SHARING_BROWSER_URL=http://127.0.0.1:8017 NODE_PATH=/tmp/magirevo-analytics-browser/node_modules node tests/browser/share-analytics.cjs
+```
+
+
+## Nested cooking analytics
+
+`cooking-analytics.cjs` uses the real EN/EL HTML/content fixture exporter and production bundle, with mocked network requests. It verifies that completing a component does not complete the root recipe, unfinished roots still emit an exit signal while a completed child is selected, root milestones use one interaction, lifecycle requests remain serialized and payloads carry no recipe/session content.
+
+```sh
+COOKING_BROWSER_FIXTURES_DIR=/tmp/magirevo-analytics-cooking-fixtures XDEBUG_MODE=off php -d memory_limit=512M vendor/bin/phpunit --bootstrap tests/Support/PreserveDatabaseBootstrap.php tests/Feature/CookingModeIntegrationTest.php --filter=test_parallel_overlay_and_pinned_content_use_the_same_bilingual_groups
+COOKING_BROWSER_FIXTURES_DIR=/tmp/magirevo-analytics-cooking-fixtures NODE_PATH=/tmp/magirevo-analytics-browser/node_modules node tests/browser/cooking-analytics.cjs
+```
+
+Export fixtures only with the preservation bootstrap against the isolated, already migrated PostgreSQL test database. The exporter rolls fixture data back; the browser check persists no analytics data.

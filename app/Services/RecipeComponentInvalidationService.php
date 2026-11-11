@@ -12,6 +12,37 @@ use Illuminate\Support\Facades\DB;
 
 class RecipeComponentInvalidationService
 {
+    /** Fresh data for rendering a collection; discarded by the caller after this operation. */
+    public function publicGraphStates(array $recipeIds): array
+    {
+        $recipes = Recipe::query()->whereIn('id', $recipeIds)->get()->keyBy('id');
+        $revisions = RecipeRevision::query()->whereIn('id', $recipes->pluck('current_revision_id')->filter())->get()->keyBy('id');
+        $states = [];
+        $subjects = [];
+        foreach ($recipeIds as $id) {
+            $recipe = $recipes->get($id);
+            $revision = $recipe ? $revisions->get($recipe->current_revision_id) : null;
+            $states[$id] = ['recipe' => $recipe, 'revision' => $revision, 'available' => false];
+            if ($recipe === null || $recipe->visibility?->value !== 'public' || $recipe->status !== 'published'
+                || $recipe->published_at === null || $recipe->published_at->isFuture()) {
+                continue;
+            }
+            if ($recipe->current_revision_id !== null) {
+                if ($revision === null || (int) $revision->recipe_id !== (int) $recipe->id || $revision->getRawOriginal('status') !== 'published'
+                    || $revision->published_at === null || ! hash_equals($revision->content_hash, app(RecipeRevisionSnapshotter::class)->hash($revision->payload))) {
+                    continue;
+                }
+                $revision->setRelation('recipe', $recipe);
+            }
+            $subjects[$id] = $revision ?? $recipe;
+        }
+        foreach (app(RecipeComponentDietaryTraversal::class)->inspectMany($subjects, false) as $id => $result) {
+            $states[$id]['available'] = ! $result['unresolved'];
+        }
+
+        return $states;
+    }
+
     /** Reverse closure includes frozen revisions as well as current live lines. */
     public function dependentRecipeIds(int $sourceId): array
     {

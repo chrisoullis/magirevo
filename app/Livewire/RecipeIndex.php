@@ -9,7 +9,9 @@ use App\Models\Ingredient;
 use App\Models\Recipe;
 use App\Models\RecipeRating;
 use App\Models\Tag;
+use App\Services\AnalyticsTracker;
 use App\Services\DietaryClaimVisibility;
+use App\Services\RecipeMediaMetadata;
 use App\Services\RecipeSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -79,6 +81,10 @@ class RecipeIndex extends Component
 
     private array $publicClaims = [];
 
+    private bool $measureSearch = false;
+
+    private bool $measureFilter = false;
+
     public function messages(): array
     {
         return ['search.max' => __('discovery.invalid_filters'), 'ingredientSearch.max' => __('discovery.invalid_filters'), ...(new PublicRecipeFiltersRequest)->messages()];
@@ -121,10 +127,19 @@ class RecipeIndex extends Component
         $this->showHero = $showHero;
 
         $this->guardLocale();
+        $this->measureSearch = trim($this->search) !== '';
+    }
+
+    public function searchRecipes(): void
+    {
+        $this->validate();
+        $this->resetPage('recipes_page');
+        $this->measureSearch = trim($this->search) !== '';
     }
 
     public function updated(string $property): void
     {
+        $this->measureFilter = in_array($property, ['category', 'tag', 'difficulty', 'time', 'sort', 'collection', 'cuisine', 'method', 'dietary', 'rating', 'ingredients'], true);
         if ($property === 'ingredients' || str_starts_with($property, 'ingredients.')) {
             $this->resetPage('recipes_page');
             $this->validate(array_intersect_key($this->rules(), array_flip(['ingredients', 'ingredients.*'])));
@@ -161,6 +176,18 @@ class RecipeIndex extends Component
             ->with(['translations', 'categories.translations', 'media.translations', 'currentRevision:id,status,media_snapshot'])
             ->paginate(self::PAGE_SIZE, ['recipes.*'], 'recipes_page');
 
+        if ($valid && $this->measureSearch) {
+            $tracker = app(AnalyticsTracker::class);
+            $tracker->feature('search_performed');
+            if ($recipes->total() === 0) {
+                $tracker->feature('search_zero_results');
+            }
+            $this->measureSearch = false;
+        }
+        if ($valid && $this->measureFilter) {
+            app(AnalyticsTracker::class)->feature('search_filter_used');
+            $this->measureFilter = false;
+        }
         $tags = $this->tagOptions();
         $recipeClaims = [];
         foreach ($tags->where('is_editorial', false) as $claim) {
@@ -180,6 +207,7 @@ class RecipeIndex extends Component
             ? auth()->user()->favoriteRecipes()->whereIn('recipes.id', $recipes->getCollection()->modelKeys())->pluck('recipes.id') : collect();
 
         return view('livewire.recipe-index', [
+            'coverUrls' => app(RecipeMediaMetadata::class)->coverUrlsFor($recipes->getCollection()),
             'recipes' => $recipes,
             'total' => $recipes->total(),
             'hasMore' => $recipes->hasMorePages(),

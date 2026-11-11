@@ -29,21 +29,23 @@ class HomepageData
             ->with(['translations', 'catalogGroup.translations', 'publicPrimaryImage.media.translations', 'publicPrimaryImage.thumbnail'])
             ->orderByDesc('id')->limit(6)->get();
         $difficultyLabels = Difficulty::query()->with('translations')->get()->mapWithKeys(fn (Difficulty $difficulty): array => [$difficulty->code => $difficulty->translate($locale)?->name ?? $difficulty->code])->all();
+        $coverUrls = app(RecipeMediaMetadata::class)->coverUrlsFor($featured->merge($recent)->merge($quick)->unique('id'));
+        $heroCoverUrl = $hero ? $coverUrls[$hero->id] : asset('images/recipe-placeholder.svg');
         $claims = app(DietaryClaimVisibility::class)->publicClaimIndex();
-        $categories = $this->quickCategories($locale, $hero, $quick->first(), $claims);
+        $categories = $this->quickCategories($locale, $hero, $quick->first(), $claims, $coverUrls);
 
         $ids = $featured->merge($recent)->merge($quick)->modelKeys();
         $savedIds = $user?->hasVerifiedEmail() ? $user->favoriteRecipes()->whereIn('recipes.id', $ids)->pluck('recipes.id') : collect();
 
-        return compact('savedIds', 'featured', 'hero', 'recent', 'quick', 'ingredients', 'difficultyLabels', 'categories');
+        return compact('coverUrls', 'heroCoverUrl', 'savedIds', 'featured', 'hero', 'recent', 'quick', 'ingredients', 'difficultyLabels', 'categories');
     }
 
-    private function quickCategories(string $locale, ?Recipe $hero, ?Recipe $quick, array $claims): array
+    private function quickCategories(string $locale, ?Recipe $hero, ?Recipe $quick, array $claims, array $coverUrls): array
     {
         $catalogue = fn (array $filters = []): string => route('home.localized', ['locale' => $locale, ...$filters], false).'#recipes';
         $items = [
-            ['label' => __('homepage.all_recipes'), 'url' => $catalogue(), 'image' => $hero?->coverUrl(), 'icon' => 'book'],
-            ['label' => __('homepage.under_30'), 'url' => $catalogue(['time' => 30]), 'image' => $quick?->coverUrl(), 'icon' => 'clock'],
+            ['label' => __('homepage.all_recipes'), 'url' => $catalogue(), 'image' => ($hero ? $coverUrls[$hero->id] : null), 'icon' => 'book'],
+            ['label' => __('homepage.under_30'), 'url' => $catalogue(['time' => 30]), 'image' => ($quick ? $coverUrls[$quick->id] : null), 'icon' => 'clock'],
         ];
         foreach (Category::query()->publiclyVisible()->whereIn('code', ['main_dishes', 'desserts_sweets'])->with(['translations', 'media.translations'])->ordered()->get() as $category) {
             if (filled($category->getTranslation($locale, false)?->slug)) {

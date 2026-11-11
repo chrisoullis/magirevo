@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Recipe;
+use App\Services\AnalyticsTracker;
 use Illuminate\Http\RedirectResponse;
 
 class SaveRecipeController extends Controller
@@ -14,7 +15,9 @@ class SaveRecipeController extends Controller
             404,
         );
 
-        auth()->user()->favoriteRecipes()->toggle($recipe->id);
+        $changes = auth()->user()->favoriteRecipes()->toggle($recipe->id);
+        $code = $changes['attached'] !== [] ? 'favorite_added' : 'favorite_removed';
+        app(AnalyticsTracker::class)->recipe($code, $recipe);
 
         return back()->with('status', __('homepage.recipe_box_updated'));
     }

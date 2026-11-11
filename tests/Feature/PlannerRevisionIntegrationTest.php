@@ -98,6 +98,11 @@ class PlannerRevisionIntegrationTest extends TestCase
 
         $shopping->generate($this->cook, $list->fresh());
 
+        $this->assertSame($before, $this->listQuantities($list->fresh()), 'Regeneration must keep the pinned revision until explicitly accepted.');
+        app(MealPlanService::class)->acknowledgeRecipeUpdate($this->cook, $entry->fresh(), $entry->version);
+        $this->assertSame($before, $this->listQuantities($list->fresh()));
+        $shopping->generate($this->cook, $list->fresh());
+
         $this->assertNotSame($before, $this->listQuantities($list->fresh()));
         $this->assertSame('Dish soap', $manual->fresh()->custom_name);
     }

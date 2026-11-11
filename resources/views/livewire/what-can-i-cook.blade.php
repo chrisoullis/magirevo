@@ -1,4 +1,5 @@
 <div class="what-cook-tool">
+    <button class="button" type="button" wire:click="findRecipes">{{ __('homepage.search_button') }}</button>
     <section class="what-cook-search" aria-labelledby="what-cook-search-title">
         <div class="what-cook-search-header">
             <div>
@@ -162,7 +163,7 @@
                         @if (! $recipe->isPubliclyAccessible())
                             <p>{{ __('variations.private_match') }}</p>
                         @endif
-                        <h3><a href="{{ route('recipes.show', ['locale' => $locale, 'slug' => $recipe->slug], false) }}">{{ $recipe->title }}</a></h3>
+                        <h3><a data-analytics-select="cook_select" data-analytics-token="{{ isset($recipe) && $recipe instanceof \App\Models\Recipe ? app(\App\Services\AnalyticsActionToken::class)->issue($recipe) : '' }}" href="{{ route('recipes.show', ['locale' => $locale, 'slug' => $recipe->slug], false) }}">{{ $recipe->title }}</a></h3>
                         @if (filled($recipe->summary))
                             <p class="what-cook-result-summary">{{ $recipe->summary }}</p>
                         @endif

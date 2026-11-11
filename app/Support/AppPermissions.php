@@ -11,6 +11,10 @@ namespace App\Support;
  */
 final class AppPermissions
 {
+    public const ANALYTICS_VIEW = 'analytics.view';
+
+    public const ANALYTICS_EXPORT = 'analytics.export';
+
     public const ADMIN = 'admin';
 
     public const EDITOR = 'editor';
@@ -144,6 +148,8 @@ final class AppPermissions
     public static function customLabels(): array
     {
         return [
+            self::ANALYTICS_VIEW => 'View analytics reports',
+            self::ANALYTICS_EXPORT => 'Export aggregate analytics',
             self::RECIPES_FORK => 'Create permitted private recipe variations',
             self::VARIATIONS_SUBMIT => 'Submit recipe variations for public review',
             self::VARIATIONS_REVIEW => 'Review recipe variations',

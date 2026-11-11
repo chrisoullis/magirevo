@@ -12,6 +12,7 @@ use App\Support\QuantityLine;
 use Brick\Math\BigDecimal;
 use Brick\Math\BigRational;
 use Brick\Math\RoundingMode;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +32,82 @@ class RecipeComponentResolver
     /** @var array<int, bool> */
     private array $ingredientCache = [];
 
+    /** Data belongs to one read operation, never an authorization decision or cross-request cache. */
+    private bool $batchRead = false;
+
+    private array $readPayloads = [];
+
+    private array $readUnits = [];
+
     public function __construct(private ServingAdjustmentService $scaling, private UnitConverter $converter) {}
+
+    /**
+     * Batch flat planning inputs; nested/derived live payloads still use the existing serializer.
+     * Callers receive fresh subjects and run the same access and graph validators for every audience member.
+     * No loaded data survives this synchronous read operation.
+     *
+     * @param  array<int, Recipe|RecipeRevision|null>  $subjects
+     */
+    public function withReadBatch(array $subjects, Closure $read): mixed
+    {
+        $reader = clone $this;
+        $reader->batchRead = true;
+        $reader->revisionCache = [];
+        $reader->ingredientCache = [];
+        $reader->readPayloads = [];
+        $reader->readUnits = [];
+        $recipeIds = collect($subjects)->filter()->map(fn ($subject) => $subject instanceof RecipeRevision ? $subject->recipe_id : $subject->id)->unique();
+        $recipes = Recipe::withTrashed()->whereIn('id', $recipeIds)->get()->keyBy('id');
+        $revisionIds = collect($subjects)->filter(fn ($subject) => $subject instanceof RecipeRevision)->pluck('id')
+            ->merge($recipes->pluck('current_revision_id'))->filter()->unique();
+        $revisions = RecipeRevision::query()->whereIn('id', $revisionIds)->get()->keyBy('id');
+        foreach ($revisionIds as $id) {
+            $reader->revisionCache[$id] = $revisions->get($id);
+        }
+        foreach ($revisions as $revision) {
+            $revision->setRelation('recipe', $recipes->get($revision->recipe_id));
+        }
+        foreach ($recipes as $recipe) {
+            $recipe->setRelation('currentRevision', $revisions->get($recipe->current_revision_id));
+        }
+        $fresh = [];
+        foreach ($subjects as $key => $subject) {
+            $fresh[$key] = $subject instanceof RecipeRevision ? $revisions->get($subject->id) : ($subject ? $recipes->get($subject->id) : null);
+        }
+        $live = collect($fresh)->filter(fn ($subject) => $subject instanceof Recipe && $subject->derived_from_recipe_id === null
+            && ! ($reader->requiresPublicSources($subject) && $subject->current_revision_id !== null));
+        $lines = RecipeIngredient::query()->whereIn('recipe_id', $live->pluck('id'))->orderBy('sort_order')->orderBy('id')->get()->groupBy('recipe_id');
+        foreach ($live as $recipe) {
+            $rows = $lines->get($recipe->id, collect());
+            if (! $rows->contains(fn ($line) => $line->line_type === 'recipe')) {
+                // Quantity resolution consumes only yield and ingredient inputs, not page/editor metadata.
+                $reader->readPayloads[$recipe->id] = ['recipe' => ['base_servings' => (string) $recipe->base_servings],
+                    'ingredients' => $rows->map(fn ($line) => $line->getAttributes())->all()];
+            }
+        }
+        $payloads = collect($reader->readPayloads)->merge($revisions->pluck('payload'));
+        $ingredientIds = $payloads->flatMap(fn ($payload) => collect($payload['ingredients'] ?? [])->pluck('ingredient_id'))->filter()->unique();
+        $existing = Ingredient::query()->whereIn('id', $ingredientIds)->pluck('id')->flip();
+        foreach ($ingredientIds as $id) {
+            $reader->ingredientCache[(int) $id] = $existing->has($id);
+        }
+        $unitIds = $payloads->flatMap(fn ($payload) => collect($payload['ingredients'] ?? [])->pluck('unit_id'))->filter()->unique();
+        $units = Unit::query()->whereIn('id', $unitIds)->get()->keyBy('id');
+        foreach ($unitIds as $id) {
+            $reader->readUnits[(int) $id] = $units->get($id);
+        }
+
+        try {
+            return $read($reader, $fresh);
+        } finally {
+            // Even a callback that keeps the reader cannot reuse this operation's loaded inputs.
+            $reader->batchRead = false;
+            $reader->readPayloads = [];
+            $reader->readUnits = [];
+            $reader->revisionCache = [];
+            $reader->ingredientCache = [];
+        }
+    }
 
     /**
      * Resolve each occurrence independently. The same sub-recipe used twice contributes twice; a prepared
@@ -112,8 +188,10 @@ class RecipeComponentResolver
         if (! config('nested-recipes.enabled') && collect($payload['ingredients'] ?? [])->contains(fn (array $line): bool => ($line['line_type'] ?? 'ingredient') === 'recipe')) {
             throw ValidationException::withMessages(['ingredients' => __('nested.disabled')]);
         }
-        $this->revisionCache = [];
-        $this->ingredientCache = [];
+        if (! $this->batchRead) {
+            $this->revisionCache = [];
+            $this->ingredientCache = [];
+        }
         $budget = ['components' => 0, 'lines' => 0];
         $this->validateGraph($payload, [$parentRecipeId], $actor, $requirePublic, 0, $budget);
         if ($this->positive($payload['recipe']['base_servings'] ?? null) && collect($payload['ingredients'] ?? [])->contains(fn (array $line): bool => ($line['line_type'] ?? 'ingredient') === 'recipe')) {
@@ -369,6 +447,9 @@ class RecipeComponentResolver
         if ($subject instanceof RecipeRevision) {
             return $subject->payload;
         }
+        if (array_key_exists($subject->id, $this->readPayloads)) {
+            return $this->readPayloads[$subject->id];
+        }
         if ($this->requiresPublicSources($subject) && $subject->current_revision_id !== null) {
             $revision = $subject->currentRevision;
             if ($revision === null || $revision->getRawOriginal('status') !== 'published') {
@@ -395,6 +476,14 @@ class RecipeComponentResolver
         }
         if ($snapshot !== null) {
             return (new Unit)->forceFill(['id' => (int) $id, ...$snapshot]);
+        }
+
+        if ($this->batchRead) {
+            if (! array_key_exists((int) $id, $this->readUnits)) {
+                $this->readUnits[(int) $id] = Unit::find($id);
+            }
+
+            return $this->readUnits[(int) $id];
         }
 
         return Unit::find($id);

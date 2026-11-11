@@ -7,6 +7,7 @@ use App\Enums\MealType;
 use App\Models\Household;
 use App\Models\MealPlan;
 use App\Models\Recipe;
+use App\Services\AnalyticsTracker;
 use App\Services\HouseholdAccess;
 use App\Services\MealPlanService;
 use App\Services\RecipeComponentResolver;
@@ -97,6 +98,7 @@ class RecipePlanning extends Component
             $plan = $plans->ensurePlan($actor, $household, $this->date);
             $plans->addEntry($actor, $plan, $recipe, $this->date, MealType::from($this->meal), $this->servings);
             if ($shopping) {
+                app(AnalyticsTracker::class)->feature('shopping_recipe_added');
                 $lists = app(ShoppingListService::class);
 
                 return $lists->generate($actor, $lists->ensureList($actor, $plan))['excluded_entries'];

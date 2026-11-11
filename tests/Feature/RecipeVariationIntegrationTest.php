@@ -14,6 +14,7 @@ use App\Models\Ingredient;
 use App\Models\IngredientSubstitution;
 use App\Models\Recipe;
 use App\Models\RecipeRating;
+use App\Models\RecipeRevision;
 use App\Models\User;
 use App\Services\BatchCookService;
 use App\Services\MealPlanService;
@@ -110,7 +111,7 @@ class RecipeVariationIntegrationTest extends TestCase
         [$owner, , $variation, $ingredient] = $this->variation();
         $second = Ingredient::factory()->create(['en' => ['name' => 'Variation-only parsley'], 'el' => ['name' => 'Ιδιωτικός μαϊντανός']]);
         $payload = app(RecipeRevisionSnapshotter::class)->serialize($variation->id);
-        $payload['ingredients'][] = array_replace($payload['ingredients'][0], ['id' => null, 'ingredient_id' => $second->id]);
+        $payload['ingredients'][] = array_replace($payload['ingredients'][0], ['id' => null, 'line_uuid' => (string) Str::uuid(), 'ingredient_id' => $second->id]);
         $variation = $this->save($owner, $variation, $payload);
         $plan = app(MealPlanService::class)->ensurePlan($owner, null, now());
         $list = app(ShoppingListService::class)->ensureList($owner, $plan);
@@ -180,12 +181,16 @@ class RecipeVariationIntegrationTest extends TestCase
         $payload['ingredients'][0]['quantity'] = '150';
         $this->save($owner, $variation, $payload);
         $shopping->generate($owner, $list);
+        $this->assertNull($item->fresh()->extra_quantity, 'Private edits must not change a pinned shopping requirement.');
+        $entry = $plans->acknowledgeRecipeUpdate($owner, $entry->fresh(), $entry->version);
+        $shopping->generate($owner, $list);
         $this->assertTrue($item->fresh()->isChecked());
         $this->assertSame('100.0000', $item->fresh()->extra_quantity);
         $this->assertSame($originalSource, app(RecipeRevisionSnapshotter::class)->serialize($source->id));
         $batch = app(BatchCookService::class)->createFromEntry($owner, $entry);
         $this->assertSame($variation->id, $batch->recipe_id);
-        $this->assertNull($batch->recipe_revision_id);
+        $this->assertSame($entry->planned_recipe_revision_id, $batch->recipe_revision_id);
+        $this->assertSame('retained', RecipeRevision::findOrFail($batch->recipe_revision_id)->getRawOriginal('status'));
     }
 
     public function test_household_membership_does_not_grant_access_to_a_private_variation(): void

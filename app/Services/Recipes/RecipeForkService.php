@@ -9,6 +9,7 @@ use App\Models\RecipeDerivation;
 use App\Models\RecipeRevision;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\AnalyticsTracker;
 use App\Services\AuditLogger;
 use App\Services\RecipeQuotaService;
 use App\Services\RecipeRevisionSnapshotter;
@@ -132,6 +133,7 @@ class RecipeForkService
                     'source_permission_evidence_id' => $permission->id,
                     'created_by' => $user->id, 'idempotency_key' => $key, 'request_fingerprint' => $fingerprint,
                 ])->save();
+                app(AnalyticsTracker::class)->recipe('variation_created', $source);
                 $this->audit->record('recipe_variation_created', ['recipe_id' => $recipe->id, 'source_revision_id' => $revision->id, 'created_by' => $user->id]);
 
                 return $recipe->refresh();

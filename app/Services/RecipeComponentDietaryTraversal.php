@@ -4,12 +4,43 @@ namespace App\Services;
 
 use App\Models\Ingredient;
 use App\Models\Recipe;
+use App\Models\RecipeIngredient;
 use App\Models\RecipeRevision;
 use App\Models\User;
 
 /** Internal evidence traversal: never consumes component claims or shopping modes. */
 class RecipeComponentDietaryTraversal
 {
+    private ?array $readLines = null;
+
+    private ?array $readIngredients = null;
+
+    /** Batch leaf existence reads for one operation; source access/revision checks still run for every graph. */
+    public function inspectMany(array $subjects, bool $content = true): array
+    {
+        $reader = clone $this;
+        $liveIds = collect($subjects)->filter(fn ($subject) => $subject instanceof Recipe)->pluck('id');
+        $lines = RecipeIngredient::query()->whereIn('recipe_id', $liveIds)->with('translations')->get()->groupBy('recipe_id');
+        $reader->readLines = [];
+        foreach ($liveIds as $id) {
+            $reader->readLines[$id] = $lines->get($id, collect());
+        }
+        $ids = collect($subjects)->flatMap(fn ($subject) => $subject instanceof RecipeRevision
+            ? collect($subject->payload['ingredients'] ?? [])->pluck('ingredient_id')
+            : $lines->get($subject->id, collect())->pluck('ingredient_id'))->filter()->unique();
+        $existing = Ingredient::query()->whereIn('id', $ids)->pluck('id')->flip();
+        $reader->readIngredients = [];
+        foreach ($ids as $id) {
+            $reader->readIngredients[(int) $id] = $existing->has($id);
+        }
+        $results = [];
+        foreach ($subjects as $key => $subject) {
+            $results[$key] = $reader->inspect($subject, $content);
+        }
+
+        return $results;
+    }
+
     public function inspect(Recipe|RecipeRevision $subject, bool $content = true): array
     {
         $root = $subject instanceof Recipe ? $subject : $subject->recipe;
@@ -19,7 +50,18 @@ class RecipeComponentDietaryTraversal
         $budget = ['components' => 0, 'lines' => 0, 'exceeded' => false];
         $result = $this->walk($subject, $public, $viewer, [], 0, $content, $budget);
         if ($result['ids'] !== []) {
-            $existingIds = Ingredient::whereIn('id', $result['ids'])->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            if ($this->readIngredients !== null) {
+                $unknown = array_diff($result['ids'], array_keys($this->readIngredients));
+                if ($unknown !== []) {
+                    $existing = Ingredient::whereIn('id', $unknown)->pluck('id')->flip();
+                    foreach ($unknown as $id) {
+                        $this->readIngredients[$id] = $existing->has($id);
+                    }
+                }
+                $existingIds = array_values(array_filter($result['ids'], fn ($id) => $this->readIngredients[$id]));
+            } else {
+                $existingIds = Ingredient::whereIn('id', $result['ids'])->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            }
             if (count($existingIds) !== count($result['ids'])) {
                 $result['unresolved'] = true;
                 $result['ids'] = $existingIds;
@@ -62,7 +104,8 @@ class RecipeComponentDietaryTraversal
         }
         $seen[$key] = true;
         $payload = $subject instanceof RecipeRevision ? $subject->payload : null;
-        $lines = $payload !== null ? ($payload['ingredients'] ?? []) : $subject->recipeIngredients()->with('translations')->get()->map(function ($line): array {
+        $liveLines = $payload === null ? ($this->readLines[$subject->id] ?? $subject->recipeIngredients()->with('translations')->get()) : null;
+        $lines = $payload !== null ? ($payload['ingredients'] ?? []) : $liveLines->map(function ($line): array {
             $row = $line->getAttributes();
             $row['translations'] = $line->translations->mapWithKeys(fn ($text): array => [$text->locale => ['preparation_note' => $text->preparation_note]])->all();
 

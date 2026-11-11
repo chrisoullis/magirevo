@@ -20,7 +20,7 @@
                     @endif
                 </div>
             @endif
-            <label class="search-field"><span class="sr-only">{{ __('site.search_label') }}</span><x-ui.icon name="search" /><input type="search" maxlength="100" placeholder="{{ __('site.search_placeholder') }}" wire:model.live.debounce.250ms="search"></label>
+            <form wire:submit="searchRecipes"><label class="search-field"><span class="sr-only">{{ __('site.search_label') }}</span><x-ui.icon name="search" /><input type="search" maxlength="100" placeholder="{{ __('site.search_placeholder') }}" wire:model.live.debounce.250ms="search"></label><button class="button" type="submit">{{ __('homepage.search_button') }}</button></form>
         </div>
         <details class="discovery-filter-panel" open>
         <summary>{{ __('discovery.refine') }}<x-ui.icon name="chevron" /></summary>
@@ -56,7 +56,7 @@
         <p class="home-result-count" role="status">{{ trans_choice('site.recipe_count', $total, ['count' => $total]) }}</p>
         <div class="recipe-grid" wire:loading.class="is-loading">
             @forelse ($recipes as $recipe)
-                <x-recipe-card :recipe="$recipe" :locale="$locale" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :show-save="true" :saved="$savedIds->contains($recipe->id)" :claims="$recipeClaims[$recipe->id] ?? []" wire:key="recipe-{{ $recipe->id }}" />
+                <x-recipe-card :cover-url="$coverUrls[$recipe->id]" :recipe="$recipe" :locale="$locale" :difficulty-label="$difficultyLabels[$recipe->difficulty] ?? ''" :analytics-action="$hasFilters ? 'search_click' : null" :show-save="true" :saved="$savedIds->contains($recipe->id)" :claims="$recipeClaims[$recipe->id] ?? []" wire:key="recipe-{{ $recipe->id }}" />
             @empty
                 <div class="empty-state"><x-ui.icon name="search" /><h3>{{ __('site.empty_title') }}</h3><p>{{ __('site.empty_text') }}</p><button class="kitchen-button kitchen-button-secondary" type="button" wire:click="clearFilters">{{ __('site.clear_filters') }}</button></div>
             @endforelse

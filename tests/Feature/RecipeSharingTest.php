@@ -9,6 +9,7 @@ use App\Models\RecipeShare;
 use App\Models\User;
 use App\Notifications\RecipeSharedWithYou;
 use App\Services\RecipeShareService;
+use App\Support\AppPermissions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -270,6 +271,20 @@ class RecipeSharingTest extends TestCase
             ->assertDontSee('friend@example.com');
 
         Notification::assertSentTo($friend, RecipeSharedWithYou::class);
+    }
+
+    public function test_share_permission_can_enable_sharing_without_recipe_edit_permission(): void
+    {
+        $owner = User::factory()->create();
+        $owner->givePermissionTo(AppPermissions::RECIPES_SHARE);
+        $recipe = $this->recipe($owner, 'private', 'share-only-dish');
+
+        Livewire::actingAs($owner)
+            ->test(ManageRecipeSharing::class, ['locale' => 'en', 'recipeId' => $recipe->id])
+            ->call('enableSharing')
+            ->assertSee(__('sharing.enabled_flash'));
+
+        $this->assertSame('shared', $recipe->fresh()->visibility->value);
     }
 
     public function test_invitations_are_rate_limited(): void

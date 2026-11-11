@@ -158,7 +158,8 @@ class ShoppingListService
 
         return DB::transaction(function () use ($list): array {
             // Serialises regenerations; item rows are locked below so concurrent ticks cannot be overwritten.
-            ShoppingList::query()->whereKey($list->getKey())->lockForUpdate()->firstOrFail();
+            $lockedList = ShoppingList::query()->whereKey($list->getKey())->lockForUpdate()->firstOrFail();
+            $regenerated = $lockedList->last_generated_at !== null;
 
             $plan = $list->mealPlan()->firstOrFail();
             $collected = $this->collector->collect($plan);
@@ -178,6 +179,7 @@ class ShoppingListService
             }
 
             $list->forceFill(['last_generated_at' => now()])->save();
+            app(AnalyticsTracker::class)->feature($regenerated ? 'shopping_regenerated' : 'shopping_generated');
             $this->audit->record('shopping_list_generated', ['shopping_list_id' => $list->getKey(), 'meal_plan_id' => $list->meal_plan_id]);
 
             return ['excluded_entries' => count($collected['excluded_entry_ids'])];

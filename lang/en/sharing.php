@@ -1,6 +1,28 @@
 <?php
 
 return [
+    'protected_title' => 'Private recipe | My Kitchen',
+    'protected_description' => 'This recipe is available only to people with permission.',
+    'share_recipe' => 'Share Recipe', 'native_share' => 'More sharing options', 'copy_link' => 'Copy link',
+    'link_copied' => 'Recipe link copied.', 'email' => 'Email',
+    'week' => [
+        'share' => 'Share Week', 'title' => 'Shared meal plan', 'heading' => 'A week of meals',
+        'read_only' => 'Read-only copy', 'copy_warning' => 'Anyone with this link can view this copy until it expires. Revoking the link cannot erase copies already saved.',
+        'expiry' => 'This link expires :date.', 'private_meal' => 'Private meal', 'empty' => 'Add meals to this week before sharing it.',
+        'too_many' => 'Too many share links were created recently. Try again later.', 'preview_ready' => 'Your private, read-only link is ready.',
+        'link' => 'Share link', 'copy' => 'Copy secure link', 'email' => 'Email link',
+        'preview_title' => 'Preview what will be shared', 'redaction_note' => 'Private or shared recipes appear as Private meal. No notes or substitutions are included.',
+        'include_servings' => 'Include servings', 'confirm' => 'Create read-only link', 'active_links' => 'Active share links',
+        'expires_short' => 'Expires :date', 'revoke' => 'Revoke link', 'revoked' => 'Share link revoked.',
+        'changed' => 'The plan changed after preview. Review the updated snapshot before creating a link.',
+        'loading' => 'Loading the shared week…', 'invalid' => 'This link is incomplete or invalid.',
+        'unavailable' => 'This shared week has expired, was revoked, or is unavailable.',
+        'expiry_js' => 'This read-only link expires {date}.',
+        'print' => 'Print this week',
+        'recipient_email' => 'Recipient email', 'mail_subject' => 'A read-only meal plan was shared with you',
+        'mail_line' => 'Someone sent you a private link to one week of meals.', 'open_link' => 'View shared week',
+        'email_sent' => 'The private link has been queued for email delivery.',
+    ],
     'nav' => 'Shared with me',
     'manage_link' => 'Manage sharing',
     'title' => 'Sharing',

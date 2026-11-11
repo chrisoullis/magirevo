@@ -6,6 +6,7 @@ use App\Models\Difficulty;
 use App\Models\Ingredient;
 use App\Models\IngredientSubstitution;
 use App\Models\Recipe;
+use App\Services\AnalyticsTracker;
 use App\Support\IngredientAlphabet;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
@@ -35,6 +36,7 @@ class IngredientController extends Controller
             $switchUrls[$language] = $alternates[$language] ?? route('ingredients.index', ['locale' => $language]);
         }
         request()->validate(['recipes_page' => ['sometimes', 'integer', 'between:1,10000'], 'substitutions_page' => ['sometimes', 'integer', 'between:1,10000'], 'photos_page' => ['sometimes', 'integer', 'between:1,10000']]);
+        app(AnalyticsTracker::class)->ingredient($ingredient);
         $recipes = Recipe::query()->published()->whereHas('recipeIngredients', fn ($lines) => $lines->where('ingredient_id', $ingredient->id))
             ->with(['translations', 'categories.translations', 'media.translations', 'currentRevision:id,status,media_snapshot'])
             ->withCount(['ratings as public_rating_count' => fn ($ratings) => $ratings->active()])

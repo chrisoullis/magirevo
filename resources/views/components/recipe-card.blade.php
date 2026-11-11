@@ -1,13 +1,13 @@
-@props(['recipe', 'locale' => app()->getLocale(), 'heading' => 'h3', 'difficultyLabel' => null, 'showSave' => false, 'saved' => false, 'claims' => []])
+@props(['recipe', 'locale' => app()->getLocale(), 'heading' => 'h3', 'difficultyLabel' => null, 'showSave' => false, 'saved' => false, 'claims' => [], 'analyticsAction' => null, 'coverUrl' => null])
 @php
     $url = route('recipes.show', ['locale' => $locale, 'slug' => $recipe->translate($locale)->slug], false);
     $category = $recipe->categoryLabel();
     $difficultyLabel ??= $recipe->difficultyLabel();
 @endphp
-<article {{ $attributes->class(['recipe-card']) }}>
+<article @if ($analyticsAction) data-analytics-select="{{ $analyticsAction }}" data-analytics-token="{{ app(\App\Services\AnalyticsActionToken::class)->issue($recipe) }}" @endif {{ $attributes->class(['recipe-card']) }}>
     <div class="recipe-card-visual">
     <a class="recipe-card-image" href="{{ $url }}" tabindex="-1" aria-hidden="true">
-        <img src="{{ $recipe->coverUrl() }}" alt="" loading="lazy" width="720" height="540" onerror="this.onerror=null;this.src='{{ asset('images/recipe-placeholder.svg') }}'">
+        <img src="{{ $coverUrl ?? $recipe->coverUrl() }}" alt="" loading="lazy" width="720" height="540" onerror="this.onerror=null;this.src='{{ asset('images/recipe-placeholder.svg') }}'">
         @if ($category !== '')<span class="image-category">{{ $category }}</span>@endif
     </a>
     @if ($showSave)

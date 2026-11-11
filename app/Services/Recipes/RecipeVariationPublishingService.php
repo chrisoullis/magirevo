@@ -9,6 +9,7 @@ use App\Models\RecipeReusePermission;
 use App\Models\RecipeRevision;
 use App\Models\RecipeRevisionAudit;
 use App\Models\User;
+use App\Services\AnalyticsTracker;
 use App\Services\DietaryClaimService;
 use App\Services\RecipeContentGuard;
 use App\Services\RecipePublishingService;
@@ -164,6 +165,9 @@ class RecipeVariationPublishingService
             $recipe->forceFill(['status' => 'pending', 'submitted_at' => now(), 'rejection_reason' => null])->save();
         }
 
+        if (($source = Recipe::query()->find($recipe->derived_from_recipe_id)) !== null) {
+            app(AnalyticsTracker::class)->recipe('variation_submitted', $source);
+        }
         if ($limited) {
             RateLimiter::hit($rateKey, 86400);
         }

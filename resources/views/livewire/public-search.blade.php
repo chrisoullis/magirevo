@@ -16,7 +16,7 @@
         <ul id="home-search-results" role="listbox" aria-label="{{ __('homepage.suggestions') }}">
             @foreach ($suggestions as $index => $suggestion)
                 <li wire:key="suggestion-{{ $suggestion['kind'] }}-{{ md5($suggestion['url']) }}" role="presentation">
-                    <a id="home-search-option-{{ $index }}" href="{{ $suggestion['url'] }}" role="option" :aria-selected="active === {{ $index }}" @mouseenter="active = {{ $index }}" :class="{ 'is-active': active === {{ $index }} }">
+                    <a @if ($suggestion['kind'] === 'recipe') data-analytics-select="search_click" data-analytics-token="{{ $suggestion['analytics_token'] ?? '' }}" @endif id="home-search-option-{{ $index }}" href="{{ $suggestion['url'] }}" role="option" :aria-selected="active === {{ $index }}" @mouseenter="active = {{ $index }}" :class="{ 'is-active': active === {{ $index }} }">
                         <span>{{ $suggestion['title'] }}</span><small>{{ __('homepage.kind_'.$suggestion['kind']) }}</small>
                     </a>
                 </li>

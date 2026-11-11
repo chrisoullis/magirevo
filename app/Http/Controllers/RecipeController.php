@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Media;
 use App\Models\Recipe;
+use App\Services\AnalyticsTracker;
 use App\Services\DietaryClaimVisibility;
 use App\Services\RecipeAccessService;
 use App\Services\RecipeComponentResolver;
@@ -21,6 +22,9 @@ class RecipeController extends Controller
         $recipe = $this->findViewable($locale, $slug, $access);
 
         $isPublic = $recipe->isPubliclyAccessible();
+        if ($isPublic) {
+            app(AnalyticsTracker::class)->recipe('recipe_view', $recipe);
+        }
 
         if (! $isPublic) {
             $access->recordModerationAccess(Auth::user(), $recipe, 'site');

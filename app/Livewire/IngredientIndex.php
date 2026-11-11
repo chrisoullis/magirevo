@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Models\Ingredient;
 use App\Models\IngredientCatalogGroup;
 use App\Models\IngredientTranslation;
+use App\Services\AnalyticsTracker;
 use App\Services\RecipeSearch;
 use App\Support\IngredientAlphabet;
 use Illuminate\Contracts\View\View;
@@ -18,6 +19,8 @@ use Livewire\WithPagination;
 class IngredientIndex extends Component
 {
     use WithPagination;
+
+    private bool $measureSearch = false;
 
     #[Locked]
     public string $locale = 'en';
@@ -67,12 +70,14 @@ class IngredientIndex extends Component
     {
         $this->locale = $locale;
         $this->guardLocale();
+        $this->measureSearch = trim($this->search) !== '';
     }
 
     public function searchIngredients(): void
     {
         $this->validate();
         $this->resetPage();
+        $this->measureSearch = trim($this->search) !== '';
     }
 
     public function render(): View
@@ -87,6 +92,14 @@ class IngredientIndex extends Component
             ->orderBy('ingredients.code')->paginate(24)
             ->withPath(route('ingredients.index', ['locale' => $this->locale], false))
             ->appends(['search' => $this->search, 'group' => $this->group, 'letter' => $this->letter, 'sort' => $this->sort]);
+        if ($valid && $this->measureSearch) {
+            $tracker = app(AnalyticsTracker::class);
+            $tracker->feature('ingredient_search');
+            if ($ingredients->total() === 0) {
+                $tracker->feature('ingredient_search_zero_results');
+            }
+            $this->measureSearch = false;
+        }
         $groups = IngredientCatalogGroup::query()->where('is_active', true)->with('translations')
             ->whereHas('ingredients', fn ($query) => $query->publiclyVisible($this->locale))->orderBy('sort_order')->orderBy('code')->get();
 

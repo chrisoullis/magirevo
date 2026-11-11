@@ -147,6 +147,7 @@ class BatchCookService
             ]);
 
             $this->record($locked, BatchMovementType::Reserved, $portions, $actor, entry: $entry, key: 'reserve-entry-'.$entry->getKey());
+            app(AnalyticsTracker::class)->feature('plan_recipe_added');
             $this->audit->record('batch_leftover_scheduled', ['batch_cook_id' => $locked->getKey(), 'entry_id' => $entry->getKey(), 'portions' => $portions]);
 
             return $entry;
