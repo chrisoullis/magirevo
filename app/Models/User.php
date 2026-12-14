@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\RecipeVisibility;
+use App\Notifications\LocalizedPasswordReset;
 use App\Support\AppPermissions;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -50,6 +52,17 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         ];
     }
 
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $locales = config('translatable.locales');
+        $preferred = $this instanceof HasLocalePreference ? $this->preferredLocale() : null;
+        $requestLocale = app()->getLocale();
+        $locale = in_array($preferred, $locales, true) ? $preferred : $requestLocale;
+        $locale = in_array($locale, $locales, true) ? $locale : config('translatable.fallback_locale');
+
+        $this->notify((new LocalizedPasswordReset($token))->locale($locale));
+    }
+
     public function isAdministrator(): bool
     {
         return $this->hasRole(AppPermissions::ADMIN) && $this->hasVerifiedEmail();
@@ -87,6 +100,11 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function recipeRatings(): HasMany
     {
         return $this->hasMany(RecipeRating::class);
+    }
+
+    public function cookingRecords(): HasMany
+    {
+        return $this->hasMany(RecipeCookingRecord::class);
     }
 
     public function recipeRatingReports(): HasMany

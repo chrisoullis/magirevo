@@ -17,4 +17,12 @@
             @endif
         @endforeach
     @endforeach
+    @foreach ($articles as $article)
+        @foreach ($article->translations as $translation)
+            <url>
+                <loc>{{ route('articles.show', ['locale' => $translation->locale, 'slug' => $translation->slug]) }}</loc>
+                <lastmod>{{ $article->updated_at->toAtomString() }}</lastmod>
+            </url>
+        @endforeach
+    @endforeach
 </urlset>

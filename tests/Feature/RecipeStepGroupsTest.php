@@ -229,7 +229,7 @@ class RecipeStepGroupsTest extends TestCase
     public function test_rollback_refuses_to_destroy_group_content(): void
     {
         RecipeStepGroup::factory()->create();
-        $migration = require database_path('migrations/2026_11_07_202129_create_recipe_step_groups_tables.php');
+        $migration = require database_path('migration-history/2026_11_07_202129_create_recipe_step_groups_tables.php');
 
         $this->expectException(\LogicException::class);
         $migration->down();

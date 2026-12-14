@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\EditorialArticle;
 use App\Models\Ingredient;
+use App\Models\NewsletterDelivery;
 use App\Models\Recipe;
+use App\Models\RecipeTip;
 use App\Models\User;
 use App\Support\AnalyticsVocabulary as Vocabulary;
 use App\Support\AppPermissions;
@@ -43,6 +46,10 @@ class AnalyticsReportService
                     $recipes->where('subject_type', 'recipe')->whereIn('subject_id', Recipe::query()->published()->select('recipes.id'));
                 })->orWhere(function (Builder $ingredients): void {
                     $ingredients->where('subject_type', 'ingredient')->whereIn('subject_id', Ingredient::query()->publiclyVisible(app()->getLocale())->select('ingredients.id'));
+                })->orWhere(function (Builder $articles): void {
+                    $articles->where('subject_type', 'article')->whereIn('subject_id', EditorialArticle::published()->select('id'));
+                })->orWhere(function (Builder $tips): void {
+                    $tips->where('subject_type', 'tip')->whereIn('subject_id', RecipeTip::published()->withCurrentPublicRecipe()->select('id'));
                 });
             });
     }
@@ -120,8 +127,49 @@ class AnalyticsReportService
         $cookZeroes = $totals['cook_zero_results'];
         $cookZeroRate = $cookQueries !== null && $cookZeroes !== null && $cookQueries >= 20 && $cookZeroes <= $cookQueries ? round(100 * $cookZeroes / $cookQueries, 1) : null;
 
-        return ['view_top' => $viewTop, 'ingredients' => $ingredientTop, 'contributors' => $contributors,
+        $editorial = $this->editorialBreakdown($rows);
+        $campaigns = config('analytics.enabled') && config('analytics.product_enabled')
+            ? NewsletterDelivery::query()->join('newsletter_campaigns', 'newsletter_campaigns.id', '=', 'newsletter_deliveries.newsletter_campaign_id')
+                ->where('newsletter_deliveries.created_at', '>=', $start)
+                ->where('newsletter_deliveries.created_at', '<', $end->addDay())
+                ->groupBy('newsletter_campaigns.id', 'newsletter_campaigns.name', 'newsletter_deliveries.locale', 'newsletter_deliveries.status')
+                ->selectRaw('newsletter_campaigns.name, newsletter_deliveries.locale, newsletter_deliveries.status, COUNT(*) AS count')
+                ->orderByDesc('newsletter_campaigns.id')->limit(100)->get()->all()
+            : [];
+
+        return ['editorial' => $editorial, 'campaigns' => $campaigns, 'view_top' => $viewTop, 'ingredients' => $ingredientTop, 'contributors' => $contributors,
             'search_zero_rate' => $zeroRate, 'cook_zero_rate' => $cookZeroRate, 'totals' => $totals, 'share_actions' => $sum($actions), 'trend' => $trend, 'methods' => $methods, 'top' => $top, 'weekly' => $weekly, 'rows' => $rows->all()];
+    }
+
+    private function editorialBreakdown(Collection $rows): array
+    {
+        $groups = $rows->whereIn('subject', ['article', 'tip'])
+            ->groupBy(fn (array $row): string => implode(':', [$row['subject'], $row['id'], $row['locale'], $row['code']]))
+            ->map(function (Collection $items): array {
+                return [...$items->first(), 'count' => (int) $items->sum('count')];
+            })->sortByDesc('count')->take(100);
+
+        $articles = EditorialArticle::published()->whereKey($groups->where('subject', 'article')->pluck('id')->unique()->all())
+            ->with(['translations', 'category.translations'])->get()->keyBy('id');
+        $tips = RecipeTip::published()->withCurrentPublicRecipe()->whereKey($groups->where('subject', 'tip')->pluck('id')->unique()->all())
+            ->with(['translations', 'recipes' => fn ($recipes) => $recipes->published()
+                ->whereRaw('recipe_tip_links.recipe_revision_id IS NOT DISTINCT FROM recipes.current_revision_id')->with('translations')])
+            ->get()->keyBy('id');
+
+        return $groups->map(function (array $row) use ($articles, $tips): array {
+            $article = $articles->get($row['id']);
+            $tip = $tips->get($row['id']);
+            $copy = ($row['subject'] === 'article' ? $article : $tip)?->translate($row['locale'], false);
+            $recipeSlug = $row['subject'] === 'tip' ? $tip?->recipes->first()?->translate($row['locale'], false)?->slug : null;
+
+            return [...$row,
+                'title' => $row['subject'] === 'article' ? $copy?->title : $copy?->heading,
+                'topic' => $article?->category?->translate($row['locale'], false)?->name,
+                'url' => $row['subject'] === 'article' && $copy?->slug
+                    ? route('articles.show', ['locale' => $row['locale'], 'slug' => $copy->slug], false)
+                    : ($recipeSlug ? route('recipes.show', ['locale' => $row['locale'], 'slug' => $recipeSlug], false).'#editorial-tips-title' : null),
+            ];
+        })->filter(fn (array $row): bool => filled($row['title']))->values()->all();
     }
 
     public function publicShareCount(Recipe $recipe): ?int

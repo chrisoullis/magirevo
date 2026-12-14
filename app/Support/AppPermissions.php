@@ -11,6 +11,18 @@ namespace App\Support;
  */
 final class AppPermissions
 {
+    public const EDITORIAL_EDIT = 'editorial.edit';
+
+    public const EDITORIAL_REVIEW = 'editorial.review';
+
+    public const NEWSLETTER_SUBSCRIBERS = 'newsletter.subscribers';
+
+    public const NEWSLETTER_COMPOSE = 'newsletter.compose';
+
+    public const NEWSLETTER_APPROVE = 'newsletter.approve';
+
+    public const NEWSLETTER_RELEASE = 'newsletter.release';
+
     public const ANALYTICS_VIEW = 'analytics.view';
 
     public const ANALYTICS_EXPORT = 'analytics.export';
@@ -148,6 +160,12 @@ final class AppPermissions
     public static function customLabels(): array
     {
         return [
+            self::EDITORIAL_EDIT => 'Edit editorial drafts',
+            self::EDITORIAL_REVIEW => 'Review and publish editorial content',
+            self::NEWSLETTER_SUBSCRIBERS => 'Manage newsletter subscribers',
+            self::NEWSLETTER_COMPOSE => 'Compose newsletter campaigns',
+            self::NEWSLETTER_APPROVE => 'Approve newsletter campaigns',
+            self::NEWSLETTER_RELEASE => 'Authorize newsletter sends',
             self::ANALYTICS_VIEW => 'View analytics reports',
             self::ANALYTICS_EXPORT => 'Export aggregate analytics',
             self::RECIPES_FORK => 'Create permitted private recipe variations',
@@ -249,6 +267,9 @@ final class AppPermissions
             )),
             self::EDITOR => [
                 ...$readOnlyLookups,
+                self::EDITORIAL_EDIT,
+                self::EDITORIAL_REVIEW,
+                self::NEWSLETTER_COMPOSE,
                 'ViewAny:Recipe',
                 'View:Recipe',
                 'Create:Recipe',

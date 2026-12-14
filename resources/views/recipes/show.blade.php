@@ -114,6 +114,7 @@
                             @csrf
                             <button class="button button-dark" type="submit"><span aria-hidden="true">&#9825;</span> {{ auth()->user()->favoriteRecipes()->whereKey($recipe->id)->exists() ? __('site.remove_saved') : __('site.save_recipe') }}</button>
                         </form>
+                        <a class="button button-dark" href="{{ route('cooking-records.create', ['locale' => $locale, 'recipe' => $recipe->id], false) }}">{{ __('cooking.made_it_button') }}</a>
                     @elseif (! auth()->user()->hasVerifiedEmail())
                         <a class="button button-dark" href="{{ route('verification.notice', [], false) }}">{{ __('site.verify_to_save') }}</a>
                     @endif
@@ -248,9 +249,36 @@
                         <button class="button" type="button" data-cooking-again hidden>{{ __('cooking.again') }}</button>
                         <button class="button button-dark" type="button" data-cooking-next>{{ __('site.cooking_mode_next') }}</button>
                     </nav>
+                    <div class="cooking-completion-card" data-cooking-completion hidden role="region" aria-live="assertive">
+                        <div class="cooking-completion-content">
+                            <h3>{{ __('cooking.completion_heading') }}</h3>
+                            <p>{{ __('cooking.completion_subheading') }}</p>
+                            <p class="cooking-completion-description">{{ __('cooking.completion_description') }}</p>
+                            <div class="cooking-completion-actions">
+                                <a href="{{ route('cooking-records.create', ['locale' => $locale, 'recipe' => $recipe->id], false) }}" class="button button-dark" data-cooking-completion-link>
+                                    {{ __('cooking.completion_record_it') }}
+                                </a>
+                                <button class="button" type="button" data-cooking-completion-skip>{{ __('cooking.completion_skip') }}</button>
+                            </div>
+                        </div>
+                    </div>
                     <p class="cooking-note">{{ __('site.timer_background_note') }}</p><p class="cooking-note" data-wake-status role="status">{{ __('recipe_detail.wake_unavailable') }}</p>
                 </div>
             </div>
+        @endif
+        @include('recipes.partials.editorial-tips', ['printing' => false])
+        @if ($editorialArticles->isNotEmpty())
+            <section class="editorial-tips" aria-labelledby="related-editorial-articles">
+                <h2 id="related-editorial-articles">{{ __('editorial.related') }}</h2>
+                <ul>
+                    @foreach ($editorialArticles as $article)
+                        @php($articleCopy = $article->translate($locale, false))
+                        @if ($articleCopy?->slug)
+                            <li><a href="{{ route('articles.show', ['locale' => $locale, 'slug' => $articleCopy->slug], false) }}">{{ $articleCopy->title }}</a></li>
+                        @endif
+                    @endforeach
+                </ul>
+            </section>
         @endif
         @livewire('recipe-planning', ['recipeId' => $recipe->id, 'locale' => $locale], key('recipe-planning-'.$recipe->id))
         @if ($gallery->isNotEmpty())

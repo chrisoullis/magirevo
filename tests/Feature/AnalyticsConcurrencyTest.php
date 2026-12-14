@@ -24,7 +24,7 @@ class AnalyticsConcurrencyTest extends TestCase
         DB::purge('pgsql');
         $this->assertSame($this->schema, DB::selectOne('SELECT current_schema() AS schema')->schema);
         foreach (['2026_11_11_100000_create_analytics_tables.php', '2026_11_11_130000_create_analytics_retention_state_table.php'] as $migration) {
-            (require database_path('migrations/'.$migration))->up();
+            (require database_path('migration-history/'.$migration))->up();
         }
     }
 

@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'contents' => 'In this article',
+    'articles' => 'Cooking articles',
+    'description' => 'Techniques, ideas and practical advice from My Kitchen.',
+    'search' => 'Search articles',
+    'topic' => 'Topic',
+    'all_topics' => 'All topics',
+    'empty' => 'No articles match your search.',
+    'updated' => 'Updated',
+    'related' => 'Related articles',
+    'untitled' => 'Untitled draft',
+    'new_draft' => 'New draft',
+    'edit_draft' => 'Edit draft',
+    'preview' => 'Editorial preview',
+    'title' => 'Title',
+    'body' => 'Body',
+    'recipes' => 'Recipes',
+    'ingredients' => 'Ingredients',
+    'tips' => 'Tips & Advice',
+    'invalid_media' => 'Choose an approved public image.',
+    'invalid_recipes' => 'Choose currently published public recipes. A tip needs at least one recipe.',
+    'invalid_related' => 'Choose ingredients and tips that are public in both languages.',
+    'incomplete_translation' => 'Complete the required fields in English and Greek before publishing.',
+    'transition' => ['review' => 'Submit for review', 'published' => 'Publish', 'archived' => 'Archive', 'draft' => 'Return to draft'],
+    'types' => [
+        'preparation' => 'Preparation', 'storage' => 'Storage', 'substitution' => 'Substitutions',
+        'technique' => 'Technique', 'troubleshooting' => 'Troubleshooting', 'serving' => 'Serving',
+        'make-ahead' => 'Make ahead', 'freezing' => 'Freezing',
+    ],
+];

@@ -151,7 +151,7 @@ class IngredientCatalogSchemaTest extends TestCase
         $editor = User::factory()->editor()->create();
         DB::table('role_has_permissions')->whereIn('permission_id', DB::table('permissions')->select('id')->where('name', 'like', '%:IngredientCatalogGroup'))->delete();
         $before = DB::table('role_has_permissions')->orderBy('role_id')->orderBy('permission_id')->get()->toJson();
-        $migration = require database_path('migrations/2026_11_03_083554_grant_ingredient_catalog_group_permissions_to_existing_roles.php');
+        $migration = require database_path('migration-history/2026_11_03_083554_grant_ingredient_catalog_group_permissions_to_existing_roles.php');
 
         $migration->up();
         $migration->up();

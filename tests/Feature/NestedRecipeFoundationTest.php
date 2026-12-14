@@ -63,7 +63,7 @@ class NestedRecipeFoundationTest extends TestCase
         config(['database.connections.pgsql.search_path' => [$schema]]);
         try {
             // Forward-only replay in a namespace rolled back with this test; never undo applied migrations.
-            foreach (glob(database_path('migrations/*.php')) as $path) {
+            foreach (glob(database_path('migration-history/*.php')) as $path) {
                 $name = basename($path);
                 if ($name >= '2026_11_07' || str_contains($name, 'add_multilingual_search_indexes')) {
                     continue;
@@ -84,7 +84,7 @@ class NestedRecipeFoundationTest extends TestCase
             $before = $revision->fresh()->getRawOriginal();
             $this->assertFalse(Schema::hasColumn('recipe_ingredients', 'line_uuid'));
 
-            (require database_path('migrations/2026_11_07_144302_add_nested_recipe_foundation.php'))->up();
+            (require database_path('migration-history/2026_11_07_144302_add_nested_recipe_foundation.php'))->up();
 
             $line = DB::table('recipe_ingredients')->find($id);
             $this->assertSame('ingredient', $line->line_type);
@@ -337,7 +337,7 @@ class NestedRecipeFoundationTest extends TestCase
     public function test_schema_rollback_refuses_to_destroy_nested_recipe_data(): void
     {
         RecipeYield::factory()->create();
-        $migration = require database_path('migrations/2026_11_07_144302_add_nested_recipe_foundation.php');
+        $migration = require database_path('migration-history/2026_11_07_144302_add_nested_recipe_foundation.php');
         $this->expectException(\LogicException::class);
         $migration->down();
     }

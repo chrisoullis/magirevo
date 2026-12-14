@@ -455,7 +455,7 @@ class RecipeVariationPublicationTest extends TestCase
     {
         [$owner, $recipe] = $this->ready();
         $this->submit($owner, $recipe);
-        $migration = require database_path('migrations/2026_11_02_190000_freeze_variation_publication_submissions.php');
+        $migration = require database_path('migration-history/2026_11_02_190000_freeze_variation_publication_submissions.php');
         $this->expectException(\LogicException::class);
         $migration->down();
     }

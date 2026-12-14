@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\EditorialArticle;
 use App\Models\Ingredient;
 use App\Models\Recipe;
+use App\Models\RecipeTip;
 use App\Support\AnalyticsVocabulary as Vocabulary;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -60,6 +62,28 @@ class AnalyticsTracker
             }
 
             return $this->record('ingredient_view', 'ingredient', $ingredient->id);
+        } catch (Throwable) {
+            return $this->unavailable();
+        }
+    }
+
+    public function editorial(string $code, EditorialArticle|RecipeTip $content): bool
+    {
+        if (! in_array($code, Vocabulary::EDITORIAL, true) || ! $this->enabled($code) || ! $this->consented() || ! $this->humanRequest()) {
+            return false;
+        }
+
+        try {
+            $isArticle = $content instanceof EditorialArticle;
+            if ($isArticle === ($code === 'recipe_tip_expand')) {
+                return false;
+            }
+            $public = $content->newQuery()->published()->whereKey($content->id);
+            if (! $isArticle) {
+                $public->withCurrentPublicRecipe();
+            }
+
+            return $public->exists() && $this->record($code, $isArticle ? 'article' : 'tip', $content->id);
         } catch (Throwable) {
             return $this->unavailable();
         }

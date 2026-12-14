@@ -12,6 +12,7 @@ class RecipeRating extends Model
     protected $fillable = [
         'rating',
         'review_text',
+        'cooking_record_id',
     ];
 
     public function recipe(): BelongsTo
@@ -27,6 +28,16 @@ class RecipeRating extends Model
     public function reports(): HasMany
     {
         return $this->hasMany(RecipeRatingReport::class);
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(RecipeRatingReply::class, 'recipe_rating_id');
+    }
+
+    public function cookingRecord(): BelongsTo
+    {
+        return $this->belongsTo(RecipeCookingRecord::class, 'cooking_record_id');
     }
 
     public function scopeActive(Builder $query): Builder

@@ -13,6 +13,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: ['auth.session']);
+
         $middleware->trustProxies(
             at: 'REMOTE_ADDR',
             headers: Request::HEADER_X_FORWARDED_HOST
@@ -21,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withSchedule(function (Schedule $schedule): void {
+        $schedule->command('newsletter:dispatch')->everyMinute()->withoutOverlapping();
+        $schedule->command('newsletter:purge')->daily()->withoutOverlapping();
+        $schedule->command('auth:clear-resets')->everyFifteenMinutes()->withoutOverlapping();
         $schedule->command('analytics:purge')->daily()->withoutOverlapping();
         $schedule->command('sharing:purge-expired-week-snapshots')->daily();
     })

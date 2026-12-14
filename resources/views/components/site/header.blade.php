@@ -31,7 +31,7 @@
                     <form action="{{ route('logout', [], false) }}" method="post">@csrf<button class="kitchen-nav-link" type="submit"><x-ui.icon name="logout" />{{ __('site.log_out') }}</button></form>
                 </x-site.dropdown>
             @else
-                <a class="kitchen-login" href="{{ route('login', [], false) }}">{{ __('site.log_in') }}</a>
+                <a class="kitchen-login" href="{{ route(app()->getLocale() === 'el' ? 'login.localized' : 'login', app()->getLocale() === 'el' ? ['locale' => 'el'] : [], false) }}">{{ __('site.log_in') }}</a>
                 <x-ui.button :href="route('register', [], false)" class="kitchen-register">{{ __('site.join') }}</x-ui.button>
             @endauth
             <details class="kitchen-mobile-menu" data-navigation-disclosure>
@@ -64,7 +64,7 @@
     $plannerLink = collect($navigation['primary'])->firstWhere('icon', 'calendar') ?? $navigation['primary'][2];
     $kitchenUrl = auth()->check()
         ? (auth()->user()->hasVerifiedEmail() ? route('my-kitchen.index', ['locale' => app()->getLocale()], false) : route('verification.notice', [], false))
-        : route('login', [], false);
+        : route(app()->getLocale() === 'el' ? 'login.localized' : 'login', app()->getLocale() === 'el' ? ['locale' => 'el'] : [], false);
 @endphp
 <nav class="kitchen-bottom-nav" aria-label="{{ __('navigation.quick_navigation') }}">
     <x-site.nav-link :link="[...$navigation['primary'][0], 'label' => __('navigation.discover')]" />

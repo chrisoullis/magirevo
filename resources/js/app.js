@@ -228,7 +228,7 @@ const initCookingMode = () => {
     const legacyKey = `cooking:${labels.recipeId}:${pageVersion}`;
     const stepsRoot = overlay.querySelector('.cooking-steps');
     const legacyComponents = [...stepsRoot.querySelectorAll(':scope > .nested-component')];
-    const els = Object.fromEntries(['previous', 'next', 'close', 'progress', 'done-count', 'bar', 'timers', 'alert', 'ingredients', 'heading', 'groups', 'group-list', 'group-current', 'status', 'servings', 'again', 'sound', 'context-back']
+    const els = Object.fromEntries(['previous', 'next', 'close', 'progress', 'done-count', 'bar', 'timers', 'alert', 'ingredients', 'heading', 'groups', 'group-list', 'group-current', 'status', 'servings', 'again', 'sound', 'context-back', 'completion']
         .map((key) => [key, overlay.querySelector(`[data-cooking-${key}]`)]));
     els.smaller = overlay.querySelector('[data-text-smaller]');
     els.larger = overlay.querySelector('[data-text-larger]');
@@ -334,7 +334,7 @@ const initCookingMode = () => {
     const cookingRootSteps = () => Object.values((client?.record ?? record)?.state?.steps ?? {});
     const status = (message) => text(els.status, message);
     const lockControls = () => {
-        overlay.querySelectorAll('[data-cooking-interactive] button, [data-cooking-interactive] input, [data-cooking-previous], [data-cooking-next], [data-text-smaller], [data-text-larger], [data-cooking-again], [data-cooking-context-back]')
+        overlay.querySelectorAll('[data-cooking-interactive] button, [data-cooking-interactive] input, [data-cooking-previous], [data-cooking-next], [data-text-smaller], [data-text-larger], [data-cooking-again], [data-cooking-context-back], [data-cooking-completion] button, [data-cooking-completion] form')
             .forEach((node) => { node.disabled = !record || blocked || busy > 0 || node.dataset.unavailable === 'true'; });
     };
     const fail = (error) => {
@@ -495,7 +495,19 @@ const initCookingMode = () => {
         text(els['done-count'], template(labels.labelDoneCount, { count: complete }));
         els.bar.setAttribute('aria-valuemin', '0'); els.bar.setAttribute('aria-valuemax', order.length); els.bar.setAttribute('aria-valuenow', complete); els.bar.firstElementChild.style.width = `${complete / order.length * 100}%`;
         overlay.dataset.textSize = record.state.size; els.smaller.dataset.unavailable = String(record.state.size === 0); els.larger.dataset.unavailable = String(record.state.size === 4);
-        els.again.hidden = !enhanced || !!record.context_path || record.status !== 'completed';
+        
+        const isCompleted = record.status === 'completed';
+        els.again.hidden = !enhanced || !!record.context_path || !isCompleted;
+        els.completion.hidden = !enhanced || !!record.context_path || !isCompleted;
+        if (isCompleted && enhanced && record.id) {
+            const link = els.completion.querySelector('[data-cooking-completion-link]');
+            if (link) {
+                const url = new URL(link.href);
+                url.searchParams.set('session_id', record.id);
+                url.searchParams.set('from_cooking', '1');
+                link.href = url.toString();
+            }
+        }
     };
     const renderTimers = () => {
         const root = client?.record ?? record;
@@ -601,6 +613,7 @@ const initCookingMode = () => {
     els.servings.closest('[data-cooking-servings-control]').hidden = !enhanced;
     els.servings.addEventListener('change', () => commit({ action: 'servings', servings: els.servings.value }));
     els.again.addEventListener('click', async () => { if (!client || busy) return; busy++; lockControls(); try { record = cookingContextRecord(await client.again()); finished.clear(); cookingMeasurement = analyticsId(); cookingHalfMeasured = false; cookingCompleteMeasured = false; cookingAnalytics('started'); render(); } catch (error) { fail(error); } finally { busy--; lockControls(); } });
+    els.completion.querySelector('[data-cooking-completion-skip]')?.addEventListener('click', () => { els.completion.hidden = true; els.again.hidden = false; });
     els.sound.addEventListener('click', () => { sound = !sound; els.sound.setAttribute('aria-pressed', String(sound)); text(els.sound, sound ? labels.soundOn : labels.soundOff); });
     if ('wakeLock' in navigator) {
         els.wake.hidden = false;
@@ -693,6 +706,23 @@ document.querySelectorAll('[data-language-link]').forEach((link) => {
     });
 });
 
+
+document.querySelectorAll('[data-editorial-analytics]').forEach((element) => {
+    const isDisclosure = element instanceof HTMLDetailsElement;
+    const event = isDisclosure ? 'toggle' : 'click';
+    const record = () => {
+        if (isDisclosure && !element.open) return;
+
+        element.removeEventListener(event, record);
+        fetch(element.dataset.editorialAnalytics, {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '' },
+        }).catch(() => {});
+    };
+    element.addEventListener(event, record);
+});
 
 const initializedNestedComponents = new WeakSet();
 const pendingPlannerModes = new Map();

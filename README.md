@@ -7,7 +7,7 @@ A seasonal recipe website built with Laravel 13, Livewire 4, Filament 5, and Pos
 - PHP 8.3 or newer with `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `hash`, `intl`, `mbstring`, `openssl`, `pdo_pgsql`, `session`, `tokenizer`, `xml`, and `zip` extensions
 - Composer 2.8 or newer
 - Node.js 20.19+ or 22.12+ and npm
-- PostgreSQL 14 or newer
+- PostgreSQL 14 or newer. Fresh installations need a patched `psql` client supporting `\restrict` and `\unrestrict` on the PHP command path, plus `pg_trgm` and `unaccent` in the database. The baseline was tested with PostgreSQL and psql 16.15.
 - A mail provider for sending verification links in production
 
 Filament requires the PHP `intl` and `zip` extensions. Laravel's PostgreSQL connection requires `pdo_pgsql`. Install these extensions for both CLI PHP and the PHP web runtime; do not bypass Composer platform checks in a deployed environment.
@@ -146,9 +146,15 @@ Run the feature suite with:
 php artisan test
 ```
 
-Tests use the PostgreSQL database `the_sunday_table_test`, using the connection credentials from `.env`, and cover bilingual recipe discovery, locale-specific URLs, publication requirements, translation cleanup, registration, email verification, and verified-only recipe saving, and the Filament admin resources (including the lookup CRUDs and their delete protection). Filament page tests are skipped when the `intl` extension is missing. Create this test database with the same owner as the application database before running `php artisan test`.
+Tests use the PostgreSQL database `the_sunday_table_test`, using the connection credentials from `.env`, and cover bilingual recipe discovery, locale-specific URLs, publication requirements, translation cleanup, registration, email verification, and verified-only recipe saving, and the Filament admin resources (including the lookup CRUDs and their delete protection). Filament page tests are skipped when the `intl` extension is missing. Create a disposable database before running `php artisan test`. Prefer a dedicated PostgreSQL role that owns the test database and cannot access application data. Set its credentials in `.env.testing` or the test runner environment.
+
+The suite rebuilds tables, including during concurrency test cleanup. The test guard requires `APP_ENV=testing` and checks both the configured database and PostgreSQL's actual write connection against `the_sunday_table_test`. Direct Artisan commands do not load `phpunit.xml`. For a read-only check, run `APP_ENV=testing DB_DATABASE=the_sunday_table_test DB_URL='' php artisan migrate:status`. Never run a refresh against an application database.
 
 ## Database Structure
+
+On an empty PostgreSQL database, Laravel loads the [SQL baseline](database/schema/pgsql-schema.sql) for migrations 1–78, then applies the initialization migration and any later changes. Existing databases with a partial history automatically use the [archived migrations](database/migration-history) until they reach the baseline. Deploy the archive with its checksum manifest. Add new migrations only in `database/migrations`. See [installation and deployment checks](documentation/schema-review.md#phase-3-installation-and-deployment).
+
+Browse the [generated PostgreSQL table reference](documentation/database/README.md) or see [how to regenerate and check it](documentation/schema-review.md).
 
 PostgreSQL. Translatable entities use a main table plus a `*_translations` table with one row per `locale` (`en` or `el`, enforced by a CHECK constraint). Lookup tables (`difficulties`, `scaling_modes`) are referenced by their `code`, not their `id`.
 
@@ -240,8 +246,15 @@ The old `recipes.category`, `image_url`, `ingredients`, `instructions` and `serv
 - Configure production PostgreSQL credentials, SMTP, HTTPS, and trusted proxy settings for your host.
 - Build assets with `npm ci && npm run build`; serve the Laravel `public/` directory through a production web server.
 - Run `php artisan migrate --force` during deployment. Keep `ADMIN_PASSWORD` out of source control and clear it after the first seeded administrator is created.
-- Use Laravel's scheduler/queue worker if later features dispatch queued work; verification mail currently sends through the configured mail transport.
+- Point `APP_URL` at the canonical public HTTPS origin. Set `SESSION_SECURE_COOKIE=true` and keep `SESSION_DRIVER=database` so password resets can revoke existing devices. Rebuild configuration with `php artisan config:cache` after environment changes and restart queue workers with `php artisan queue:restart`.
+- Run a supervised `php artisan queue:work` for the configured asynchronous queue and run `php artisan schedule:run` every minute. Password reset uses the default queue and configured mail provider. Configure a real SMTP or transactional mail transport without a logging fallback. The scheduler removes expired reset tokens with `auth:clear-resets` every 15 minutes.
+- Exclude both localized recovery paths from request tracing and session replay. At the reverse proxy, CDN, hosting platform and any APM service, suppress or redact access paths matching `/{locale}/reset-password/{token}`, and disable body capture for recovery POSTs. Disable email-provider link tracking for password reset messages.
+- Password reset emails use the account’s supported language preference when available. The current user schema has no stored preference, so mail follows the language of the request and falls back to English. Verify both locales against the Mailtrap sandbox on staging using a disposable account, then confirm production delivery and the HTTPS link target with a dedicated test account.
 - The site emits canonical URLs, Open Graph metadata, responsive viewport markup, Recipe structured data, and a dynamic XML sitemap. Add the deployed sitemap URL to your search-console account after launch.
+
+## Editorial articles, tips and newsletter
+
+Use the Filament Editorial resources to author and review articles and recipe tips. See the [editorial and newsletter operations guide](documentation/editorial-newsletter.md) for newsletter consent, previews, release controls and deployment settings.
 
 ## Stack
 

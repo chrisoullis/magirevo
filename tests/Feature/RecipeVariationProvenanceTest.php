@@ -301,8 +301,8 @@ class RecipeVariationProvenanceTest extends TestCase
 
     public function test_existing_derivations_survive_migration_without_invented_rights(): void
     {
-        $migration = require database_path('migrations/2026_11_02_180100_extend_recipe_derivations_with_provenance.php');
-        $publicationMigration = require database_path('migrations/2026_11_02_190000_freeze_variation_publication_submissions.php');
+        $migration = require database_path('migration-history/2026_11_02_180100_extend_recipe_derivations_with_provenance.php');
+        $publicationMigration = require database_path('migration-history/2026_11_02_190000_freeze_variation_publication_submissions.php');
         $publicationMigration->down();
         $migration->down();
         $source = Recipe::factory()->published()->create();

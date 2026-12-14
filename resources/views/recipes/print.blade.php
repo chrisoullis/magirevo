@@ -63,6 +63,7 @@
                 </ol>
             @endforeach
         </section>
+        @include('recipes.partials.editorial-tips', ['printing' => true])
         <footer class="print-footer">
             <p>{{ __('site.print_source') }}@if ($cover?->credit) &middot; {{ __('site.print_photo_credit', ['credit' => $cover->credit]) }}@endif</p>
         </footer>

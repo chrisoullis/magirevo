@@ -13,6 +13,7 @@ use App\Services\RecipeMediaMetadata;
 use App\Services\RecipeRevisionSnapshotter;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class RecipeController extends Controller
@@ -61,6 +62,8 @@ class RecipeController extends Controller
             'isPublic' => $isPublic,
             'locale' => $locale,
             'recipe' => $recipe,
+            'editorialTips' => $isPublic ? $this->publicTips($recipe, $locale, false) : collect(),
+            'editorialArticles' => $isPublic ? $recipe->editorialArticles()->published()->with('translations')->limit(6)->get() : collect(),
             'category' => $category,
             'ratingSummary' => $ratingSummary,
             'related' => $related,
@@ -97,7 +100,8 @@ class RecipeController extends Controller
     {
         $recipe = $this->findViewable($locale, $slug, $access);
 
-        if (! $recipe->isPubliclyAccessible()) {
+        $isPublic = $recipe->isPubliclyAccessible();
+        if (! $isPublic) {
             $access->recordModerationAccess(Auth::user(), $recipe, 'site');
         }
 
@@ -108,6 +112,7 @@ class RecipeController extends Controller
         $response = response()->view('recipes.print', [
             'locale' => $locale,
             'recipe' => $recipe,
+            'editorialTips' => $isPublic ? $this->publicTips($recipe, $locale, true) : collect(),
             'cover' => $recipe->coverMedia(),
             'servings' => $servings,
             'baseServings' => $base,
@@ -120,7 +125,7 @@ class RecipeController extends Controller
         // The print view is never indexed; non-public recipes must not be cached either.
         $response->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
-        if (! $recipe->isPubliclyAccessible() || Auth::check()) {
+        if (! $isPublic || Auth::check()) {
             $response->header('Cache-Control', 'private, no-store');
         }
 
@@ -138,6 +143,15 @@ class RecipeController extends Controller
         return response()->view('recipes.partials.component-preview', compact('component', 'locale'))
             ->header('Cache-Control', 'private, no-store')
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+
+    private function publicTips(Recipe $recipe, string $locale, bool $print): Collection
+    {
+        return $recipe->editorialTips()->published()
+            ->wherePivot('recipe_revision_id', $recipe->current_revision_id)
+            ->when($print, fn ($tips) => $tips->where('printable', true))
+            ->with(['translations', 'articles' => fn ($articles) => $articles->published()->with('translations')])
+            ->limit(20)->get()->filter(fn ($tip) => filled($tip->translate($locale, false)?->heading));
     }
 
     private function findViewable(string $locale, string $slug, RecipeAccessService $access): Recipe

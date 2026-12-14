@@ -61,4 +61,25 @@
     <x-filament::section :heading="__('analytics.all_metrics')">
         @foreach ($report['totals'] as $code => $count)<p>{{ __('analytics.metrics.'.$code) }}: {{ $count ?? __('analytics.suppressed') }}</p>@endforeach
     </x-filament::section>
+    @if (config('analytics.enabled') && config('analytics.product_enabled'))
+        <x-filament::section :heading="__('analytics.editorial_activity')">
+            @forelse ($report['editorial'] as $row)
+                <p>
+                    @if ($row['url'])<a href="{{ $row['url'] }}">{{ $row['title'] }}</a>@else{{ $row['title'] }}@endif
+                    · {{ strtoupper($row['locale']) }}@if($row['topic']) · {{ $row['topic'] }}@endif
+                    · {{ __('analytics.metrics.'.$row['code']) }} · {{ $row['count'] }}
+                </p>
+            @empty
+                <p>{{ __('analytics.empty') }}</p>
+            @endforelse
+        </x-filament::section>
+        <x-filament::section :heading="__('analytics.newsletter_activity')">
+            <p>{{ __('analytics.newsletter_submission_note') }}</p>
+            @forelse ($report['campaigns'] as $row)
+                <p>{{ $row->name }} · {{ strtoupper($row->locale) }} · {{ __('analytics.newsletter_delivery.'.$row->status) }} · {{ $row->count }}</p>
+            @empty
+                <p>{{ __('analytics.empty') }}</p>
+            @endforelse
+        </x-filament::section>
+    @endif
 </x-filament-panels::page>

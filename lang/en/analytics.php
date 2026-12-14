@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'editorial_activity' => 'Editorial activity',
+    'newsletter_activity' => 'Newsletter campaign activity',
+    'newsletter_submission_note' => 'Submitted means accepted by the configured mail transport. Inbox delivery is not measured.',
+    'newsletter_delivery' => ['queued' => 'Queued', 'sending' => 'Sending', 'sent' => 'Submitted', 'failed' => 'Failed', 'skipped' => 'Skipped', 'uncertain' => 'Uncertain'],
     'title' => 'Analytics',
     'preferences' => 'Analytics preferences',
     'consent_notice' => 'Optional first-party analytics help us understand public recipes and feature usage. We do not collect search text, pantry contents, private titles or recipient details. Collection is off until you allow it. Your choice lasts for this browser session; you may withdraw here at any time. Anonymous operational sharing totals are separate. Withdrawing stops future optional collection; previously anonymous totals cannot identify you.',
@@ -32,6 +36,18 @@ return [
         'household' => 'Household',
     ],
     'metrics' => [
+        'article_view' => 'Article views',
+        'article_recipe_click' => 'Article recipe clicks',
+        'article_related_tip_click' => 'Article tip expansions',
+        'recipe_tip_expand' => 'Recipe tip expansions',
+        'newsletter_subscription_requested' => 'Newsletter signups requested',
+        'newsletter_subscription_confirmed' => 'Confirmed newsletter subscriptions',
+        'newsletter_unsubscribed' => 'Newsletter unsubscribes',
+        'newsletter_campaign_sent' => 'Newsletter campaigns processed',
+        'newsletter_delivery_submitted' => 'Newsletter messages submitted',
+        'newsletter_delivery_failed' => 'Newsletter submissions failed',
+        'newsletter_delivery_skipped' => 'Newsletter messages skipped',
+        'newsletter_delivery_uncertain' => 'Uncertain newsletter submissions',
         'recipe_share_opened' => 'Share menus opened',
         'recipe_share_intent' => 'External share intents',
         'recipe_share_copy_success' => 'Successful clipboard copies',

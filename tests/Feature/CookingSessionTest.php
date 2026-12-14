@@ -566,7 +566,7 @@ class CookingSessionTest extends TestCase
     public function test_rollback_refuses_to_destroy_cooking_progress(): void
     {
         CookingSession::factory()->create();
-        $migration = require database_path('migrations/2026_11_07_210749_create_cooking_sessions_table.php');
+        $migration = require database_path('migration-history/2026_11_07_210749_create_cooking_sessions_table.php');
 
         $this->expectException(\LogicException::class);
         $migration->down();

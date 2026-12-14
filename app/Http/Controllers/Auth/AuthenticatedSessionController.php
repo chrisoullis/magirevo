@@ -23,12 +23,12 @@ class AuthenticatedSessionController extends Controller
         ]);
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'Those details did not match our records.'])->onlyInput('email');
+            return back()->withErrors(['email' => __('passwords.login_invalid')])->onlyInput('email');
         }
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('home.localized', ['locale' => 'en'], false));
+        return redirect()->intended(route('home.localized', ['locale' => app()->getLocale()], false));
     }
 
     public function destroy(Request $request): RedirectResponse

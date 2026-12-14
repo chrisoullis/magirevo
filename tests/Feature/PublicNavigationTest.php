@@ -15,14 +15,14 @@ class PublicNavigationTest extends TestCase
 {
     use RefreshDatabase;
 
-    #[TestWith(['en', 'Discover'])]
-    #[TestWith(['el', 'Ανακαλύψτε'])]
-    public function test_guests_can_use_localized_navigation_without_private_or_dead_destinations(string $locale, string $discover): void
+    #[TestWith(['en', 'Discover', '/login'])]
+    #[TestWith(['el', 'Ανακαλύψτε', '/el/login'])]
+    public function test_guests_can_use_localized_navigation_without_private_or_dead_destinations(string $locale, string $discover, string $loginPath): void
     {
         $this->get('/'.$locale)->assertOk()->assertSee('My Kitchen')->assertSee($discover)
             ->assertSee('href="/'.$locale.'/ingredients"', false)
             ->assertSee('href="/'.$locale.'#recipes"', false)
-            ->assertSee('href="/login"', false)->assertSee('href="/register"', false)
+            ->assertSee('href="'.$loginPath.'"', false)->assertSee('href="/register"', false)
             ->assertSee('id="mobile-navigation-panel"', false)
             ->assertDontSee('href="/admin', false)->assertDontSee('href="/'.$locale.'/my-kitchen"', false);
     }

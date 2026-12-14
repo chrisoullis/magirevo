@@ -176,6 +176,11 @@ class Recipe extends Model
         return $this->hasMany(RecipeRating::class);
     }
 
+    public function cookingRecords(): HasMany
+    {
+        return $this->hasMany(RecipeCookingRecord::class);
+    }
+
     public function personalIngredientChanges(): HasMany
     {
         return $this->hasMany(UserRecipeIngredientChange::class);
@@ -218,6 +223,16 @@ class Recipe extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function editorialTips(): BelongsToMany
+    {
+        return $this->belongsToMany(RecipeTip::class, 'recipe_tip_links')->withPivot(['sort_order', 'recipe_revision_id'])->orderByPivot('sort_order');
+    }
+
+    public function editorialArticles(): BelongsToMany
+    {
+        return $this->belongsToMany(EditorialArticle::class, 'article_recipe_links')->withPivot('sort_order')->orderByPivot('sort_order');
     }
 
     /**
